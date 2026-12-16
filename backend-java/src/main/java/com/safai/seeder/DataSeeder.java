@@ -5,6 +5,7 @@ import com.safai.model.GeoLocation;
 import com.safai.model.Report;
 import com.safai.model.User;
 import com.safai.model.Worker;
+import com.safai.model.WorkerNotification;
 import com.safai.store.SafaiDataStore;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
@@ -22,7 +23,6 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -71,7 +71,7 @@ public class DataSeeder {
                 g.setFont(new Font("SansSerif", Font.BOLD, 38));
                 g.drawString("Garbage Detection and System", 90, 210);
                 g.setFont(new Font("SansSerif", Font.PLAIN, 24));
-                g.drawString("Smart Waste Detection & Cleanup Tracking", 145, 265);
+                g.drawString("Pan-India Smart Dry & Wet Waste Tracking", 135, 265);
             } catch (Throwable ignored) {
                 // Keep placeholder image generation resilient on fontless minimal JREs
             }
@@ -92,7 +92,7 @@ public class DataSeeder {
             admin.setPhone("9000000000");
             admin.setPassword(passwordEncoder.encode("admin123"));
             admin.setRole("admin");
-            admin.setWard("HQ");
+            admin.setWard("India HQ");
             admin.setActive(true);
             store.saveUser(admin);
             log.info("Seeded demo admin: phone=9000000000");
@@ -107,7 +107,7 @@ public class DataSeeder {
             citizen.setPhone("9876543210");
             citizen.setPassword(passwordEncoder.encode("user123"));
             citizen.setRole("user");
-            citizen.setWard("Vijay Nagar");
+            citizen.setWard("India");
             citizen.setActive(true);
             store.saveUser(citizen);
             log.info("Seeded demo citizen: phone=9876543210");
@@ -117,10 +117,12 @@ public class DataSeeder {
     private void seedWorkers() {
         record DemoWorkerSpec(String name, String phone, String ward, double lat, double lng) {}
         List<DemoWorkerSpec> specs = List.of(
-                new DemoWorkerSpec("Ramesh Verma", "9111111111", "Vijay Nagar", 22.7244, 75.8839),
-                new DemoWorkerSpec("Suresh Patel", "9222222222", "Palasia", 22.7089, 75.8672),
-                new DemoWorkerSpec("Dinesh Sharma", "9333333333", "Rajwada", 22.7196, 75.8577),
-                new DemoWorkerSpec("Mahesh Yadav", "9444444444", "Scheme 54", 22.7341, 75.8673)
+                new DemoWorkerSpec("Ramesh Verma", "9111111111", "New Delhi · Connaught Place", 28.6315, 77.2167),
+                new DemoWorkerSpec("Suresh Patel", "9222222222", "Mumbai · Dadar West", 19.0178, 72.8478),
+                new DemoWorkerSpec("Dinesh Sharma", "9333333333", "Indore · Rajwada Ward", 22.7196, 75.8577),
+                new DemoWorkerSpec("Mahesh Yadav", "9444444444", "Bengaluru · Indiranagar", 12.9784, 77.6408),
+                new DemoWorkerSpec("Anil Kumar", "9555555551", "Jaipur · MI Road", 26.9124, 75.7873),
+                new DemoWorkerSpec("Rajesh Das", "9555555552", "Kolkata · Salt Lake", 22.5867, 88.4171)
         );
 
         for (DemoWorkerSpec spec : specs) {
@@ -161,72 +163,125 @@ public class DataSeeder {
         Instant now = Instant.now();
         List<Report> seeded = new ArrayList<>();
 
-        seeded.add(buildDemoReport(22.7196, 75.8577, "Rajwada Chowk, Near Clock Tower",
-                95, "high", "plastic", "urgent", 92, "Large plastic waste pile near roadside drain.",
+        seeded.add(buildDemoReport(28.6315, 77.2167, "Connaught Place, Inner Circle, New Delhi",
+                95, "high", "plastic", "dry", "urgent", 92,
+                "Dry plastic bottles and packaging waste near metro gate.",
                 "done", now.minus(30, ChronoUnit.MINUTES), now.minus(90, ChronoUnit.MINUTES)));
-        seeded.add(buildDemoReport(22.7244, 75.8839, "Vijay Nagar Square, Near D-Mart",
-                88, "high", "mixed", "urgent", 99, "Overflowing garbage bin near commercial square.",
-                "done", now.minus(60, ChronoUnit.MINUTES), now.minus(140, ChronoUnit.MINUTES)));
-        seeded.add(buildDemoReport(22.7089, 75.8672, "Palasia Square, Near Curewell Hospital",
-                76, "medium", "organic", "high", 73, "Organic waste scattered beside hospital lane.",
-                "done", now.minus(90, ChronoUnit.MINUTES), now.minus(180, ChronoUnit.MINUTES)));
-        seeded.add(buildDemoReport(22.7341, 75.8673, "Scheme 54, AB Road Near Big Bazaar",
-                91, "high", "paper", "urgent", 100, "Cardboard and paper litter dumped at corner.",
-                "done", now.minus(45, ChronoUnit.MINUTES), now.minus(120, ChronoUnit.MINUTES)));
-        seeded.add(buildDemoReport(22.7532, 75.9012, "Bhawarkuan Square, Ring Road",
-                82, "medium", "plastic", "high", 76, "Plastic bags and packaging along footpath.",
-                "done", now.minus(20, ChronoUnit.MINUTES), now.minus(80, ChronoUnit.MINUTES)));
 
-        Report assigned1 = buildDemoReport(22.6918, 75.8371, "Manglia Chowk, Near Toll Naka",
-                79, "medium", "metal", "high", 75, "Scrap metal and debris near curb.",
-                "assigned", null, now.minus(35, ChronoUnit.MINUTES));
-        Report assigned2 = buildDemoReport(22.7421, 75.8234, "Bicholi Hapsi, Near Railway Crossing",
-                94, "high", "e-waste", "urgent", 100, "Discarded electronic waste near railway crossing.",
+        seeded.add(buildDemoReport(19.0178, 72.8478, "Dadar Market Road, Mumbai, Maharashtra",
+                91, "high", "organic", "wet", "urgent", 90,
+                "Wet vegetable & organic market waste near street drain.",
+                "done", now.minus(55, ChronoUnit.MINUTES), now.minus(135, ChronoUnit.MINUTES)));
+
+        seeded.add(buildDemoReport(22.7196, 75.8577, "Rajwada Chowk, Indore, Madhya Pradesh",
+                84, "medium", "paper", "dry", "high", 77,
+                "Dry cardboard & paper litter near heritage market.",
+                "done", now.minus(75, ChronoUnit.MINUTES), now.minus(150, ChronoUnit.MINUTES)));
+
+        seeded.add(buildDemoReport(12.9784, 77.6408, "100 Feet Road, Indiranagar, Bengaluru, Karnataka",
+                88, "medium", "organic", "wet", "high", 79,
+                "Wet food & garden waste beside avenue footpath.",
+                "done", now.minus(40, ChronoUnit.MINUTES), now.minus(100, ChronoUnit.MINUTES)));
+
+        seeded.add(buildDemoReport(17.3850, 78.4867, "Abids Circle, Hyderabad, Telangana",
+                82, "medium", "metal", "dry", "high", 76,
+                "Dry scrap cans and metal litter at commercial corner.",
+                "done", now.minus(25, ChronoUnit.MINUTES), now.minus(85, ChronoUnit.MINUTES)));
+
+        Report assignedBengaluru = buildDemoReport(12.9716, 77.5946, "MG Road Metro Station, Bengaluru, Karnataka",
+                89, "medium", "organic", "wet", "high", 80,
+                "Wet organic waste collected outside metro plaza.",
                 "assigned", null, now.minus(25, ChronoUnit.MINUTES));
-        Report open1 = buildDemoReport(22.7634, 75.8821, "Rau Pithampur Road, Near Bus Stand",
-                67, "medium", "mixed", "high", 69, "Mixed street litter outside bus stop.",
+
+        Report assignedKolkata = buildDemoReport(22.5726, 88.3639, "Sector V, Salt Lake, Kolkata, West Bengal",
+                94, "high", "e-waste", "hazardous", "urgent", 100,
+                "Discarded batteries and electronic waste near IT hub.",
+                "assigned", null, now.minus(18, ChronoUnit.MINUTES));
+
+        Report openJaipur = buildDemoReport(26.9124, 75.7873, "MI Road, Panch Batti, Jaipur, Rajasthan",
+                86, "medium", "plastic", "dry", "high", 78,
+                "Dry plastic bags and disposable cups along roadside.",
                 "open", null, now.minus(10, ChronoUnit.MINUTES));
 
-        seeded.add(assigned1);
-        seeded.add(assigned2);
-        seeded.add(open1);
+        seeded.add(assignedBengaluru);
+        seeded.add(assignedKolkata);
+        seeded.add(openJaipur);
 
         List<Report> saved = new ArrayList<>();
         for (Report r : seeded) {
             saved.add(store.saveReport(r));
         }
 
-        Worker ramesh = store.findWorkerByName("Ramesh Verma").orElse(null);
-        Worker suresh = store.findWorkerByName("Suresh Patel").orElse(null);
+        Worker mahesh = store.findWorkerByName("Mahesh Yadav").orElse(null);
+        Worker rajesh = store.findWorkerByName("Rajesh Das").orElse(null);
 
-        if (ramesh != null && saved.size() > 5) {
+        if (mahesh != null && saved.size() > 5) {
             Report r = saved.get(5);
-            r.setAssignedWorkerId(ramesh.getId());
-            r.setAssignedWorker(ramesh);
+            r.setAssignedWorkerId(mahesh.getId());
+            r.setAssignedWorker(mahesh);
             store.saveReport(r);
 
-            ramesh.setStatus("busy");
-            ramesh.setCurrentTask(r.getId());
-            store.saveWorker(ramesh);
+            mahesh.setStatus("busy");
+            mahesh.setCurrentTask(r.getId());
+            store.saveWorker(mahesh);
+
+            saveInitialNotification(r, mahesh);
         }
 
-        if (suresh != null && saved.size() > 6) {
+        if (rajesh != null && saved.size() > 6) {
             Report r = saved.get(6);
-            r.setAssignedWorkerId(suresh.getId());
-            r.setAssignedWorker(suresh);
+            r.setAssignedWorkerId(rajesh.getId());
+            r.setAssignedWorker(rajesh);
             store.saveReport(r);
 
-            suresh.setStatus("busy");
-            suresh.setCurrentTask(r.getId());
-            store.saveWorker(suresh);
+            rajesh.setStatus("busy");
+            rajesh.setCurrentTask(r.getId());
+            store.saveWorker(rajesh);
+
+            saveInitialNotification(r, rajesh);
         }
 
-        log.info("Seeded 8 demo reports (5 done, 2 assigned, 1 open)");
+        if (saved.size() > 7) {
+            saveInitialNotification(saved.get(7), null);
+        }
+
+        log.info("Seeded Pan-India demo reports across Delhi, Mumbai, Indore, Bengaluru, Kolkata, Hyderabad, Jaipur");
+    }
+
+    private void saveInitialNotification(Report report, Worker worker) {
+        WorkerNotification n = new WorkerNotification();
+        n.setWorkerId(worker != null ? worker.getId() : "ALL");
+        n.setWorkerName(worker != null ? worker.getName() : "All Workers");
+        n.setReportId(report.getId());
+        n.setAddress(report.getLocation() != null ? report.getLocation().getAddress() : "India");
+        if (report.getLocation() != null) {
+            n.setLat(report.getLocation().getLat());
+            n.setLng(report.getLocation().getLng());
+        }
+        n.setWasteType(report.getWasteType());
+        n.setCategory(report.getCategory());
+        n.setSeverity(report.getSeverity());
+        n.setPriority(report.getPriority());
+        n.setImageUrl(report.getImageUrl());
+        n.setTitle("wet".equals(report.getWasteType())
+                ? "New Wet Waste Alert (" + report.getPriority().toUpperCase() + ")"
+                : "hazardous".equals(report.getWasteType())
+                ? "Urgent E-Waste / Hazardous Alert"
+                : "New Dry Waste Alert (" + report.getPriority().toUpperCase() + ")");
+        n.setTitleHi("wet".equals(report.getWasteType())
+                ? "नया गीला कचरा अलर्ट (" + report.getPriority().toUpperCase() + ")"
+                : "hazardous".equals(report.getWasteType())
+                ? "तुरंत ई-कचरा / खतरनाक अलर्ट"
+                : "नया सूखा कचरा अलर्ट (" + report.getPriority().toUpperCase() + ")");
+        n.setMessage("Cleanup needed at: " + n.getAddress());
+        n.setMessageHi("सफाई का पता: " + n.getAddress());
+        n.setRead(false);
+        store.saveNotification(n);
     }
 
     private static Report buildDemoReport(
             double lat, double lng, String address,
-            double confidence, String severity, String category,
+            double confidence, String severity, String category, String wasteType,
             String priority, int priorityScore, String reason,
             String status, Instant completedAt, Instant createdAt
     ) {
@@ -237,6 +292,7 @@ public class DataSeeder {
         r.setAiConfidence(confidence);
         r.setSeverity(severity);
         r.setCategory(category);
+        r.setWasteType(wasteType);
         r.setPriority(priority);
         r.setPriorityScore(priorityScore);
         r.setAiReason(reason);

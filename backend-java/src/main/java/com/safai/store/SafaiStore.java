@@ -4,6 +4,7 @@ import com.safai.model.GeoLocation;
 import com.safai.model.Report;
 import com.safai.model.User;
 import com.safai.model.Worker;
+import com.safai.model.WorkerNotification;
 
 import java.util.List;
 import java.util.Optional;
@@ -52,4 +53,11 @@ public interface SafaiStore {
     void deleteReportById(String id);
 
     long countReports();
+
+    // Worker Notifications
+    WorkerNotification saveNotification(WorkerNotification notification);
+
+    List<WorkerNotification> findNotificationsForWorker(String workerId);
+
+    void markNotificationsRead(String workerId, String notificationId);
 }

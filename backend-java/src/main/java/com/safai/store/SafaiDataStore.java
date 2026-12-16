@@ -6,6 +6,7 @@ import com.safai.model.GeoLocation;
 import com.safai.model.Report;
 import com.safai.model.User;
 import com.safai.model.Worker;
+import com.safai.model.WorkerNotification;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -153,5 +154,20 @@ public class SafaiDataStore implements SafaiStore {
     @Override
     public long countReports() {
         return delegate.countReports();
+    }
+
+    @Override
+    public WorkerNotification saveNotification(WorkerNotification notification) {
+        return delegate.saveNotification(notification);
+    }
+
+    @Override
+    public List<WorkerNotification> findNotificationsForWorker(String workerId) {
+        return delegate.findNotificationsForWorker(workerId);
+    }
+
+    @Override
+    public void markNotificationsRead(String workerId, String notificationId) {
+        delegate.markNotificationsRead(workerId, notificationId);
     }
 }

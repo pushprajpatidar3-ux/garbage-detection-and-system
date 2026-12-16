@@ -15,6 +15,7 @@ import com.safai.model.GeoLocation;
 import com.safai.model.Report;
 import com.safai.model.User;
 import com.safai.model.Worker;
+import com.safai.model.WorkerNotification;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 
@@ -34,6 +35,7 @@ public class MongoStoreAdapter implements SafaiStore, AutoCloseable {
     private final MongoCollection<Document> users;
     private final MongoCollection<Document> workers;
     private final MongoCollection<Document> reports;
+    private final MongoCollection<Document> notifications;
 
     public MongoStoreAdapter(String mongoUri) {
         ConnectionString connStr = new ConnectionString(mongoUri);
@@ -58,6 +60,7 @@ public class MongoStoreAdapter implements SafaiStore, AutoCloseable {
         this.users = database.getCollection("users");
         this.workers = database.getCollection("workers");
         this.reports = database.getCollection("reports");
+        this.notifications = database.getCollection("worker_notifications");
     }
 
     @Override
@@ -232,6 +235,7 @@ public class MongoStoreAdapter implements SafaiStore, AutoCloseable {
                 .append("aiConfidence", report.getAiConfidence())
                 .append("severity", report.getSeverity() != null ? report.getSeverity() : "low")
                 .append("category", report.getCategory() != null ? report.getCategory() : "mixed")
+                .append("wasteType", report.getWasteType())
                 .append("priority", report.getPriority() != null ? report.getPriority() : "normal")
                 .append("priorityScore", report.getPriorityScore())
                 .append("aiReason", report.getAiReason() != null ? report.getAiReason() : "")
@@ -312,6 +316,62 @@ public class MongoStoreAdapter implements SafaiStore, AutoCloseable {
     @Override
     public long countReports() {
         return reports.countDocuments();
+    }
+
+    @Override
+    public WorkerNotification saveNotification(WorkerNotification n) {
+        if (n.getId() == null || n.getId().isBlank()) {
+            n.setId(new ObjectId().toHexString());
+        }
+        if (n.getCreatedAt() == null) {
+            n.setCreatedAt(Instant.now());
+        }
+        Object mongoId = toMongoId(n.getId());
+        Document doc = new Document("_id", mongoId)
+                .append("workerId", n.getWorkerId())
+                .append("workerName", n.getWorkerName())
+                .append("reportId", n.getReportId())
+                .append("address", n.getAddress())
+                .append("lat", n.getLat())
+                .append("lng", n.getLng())
+                .append("wasteType", n.getWasteType())
+                .append("category", n.getCategory())
+                .append("severity", n.getSeverity())
+                .append("priority", n.getPriority())
+                .append("imageUrl", n.getImageUrl())
+                .append("title", n.getTitle())
+                .append("titleHi", n.getTitleHi())
+                .append("message", n.getMessage())
+                .append("messageHi", n.getMessageHi())
+                .append("read", n.isRead())
+                .append("createdAt", Date.from(n.getCreatedAt()));
+        notifications.replaceOne(Filters.eq("_id", mongoId), doc, new com.mongodb.client.model.ReplaceOptions().upsert(true));
+        return n;
+    }
+
+    @Override
+    public List<WorkerNotification> findNotificationsForWorker(String workerId) {
+        List<WorkerNotification> list = new ArrayList<>();
+        org.bson.conversions.Bson filter = Filters.or(
+                Filters.eq("workerId", "ALL"),
+                Filters.eq("workerId", workerId)
+        );
+        for (Document doc : notifications.find(filter).sort(Sorts.descending("createdAt"))) {
+            list.add(toNotification(doc));
+        }
+        return list;
+    }
+
+    @Override
+    public void markNotificationsRead(String workerId, String notificationId) {
+        org.bson.conversions.Bson workerFilter = Filters.or(
+                Filters.eq("workerId", "ALL"),
+                Filters.eq("workerId", workerId)
+        );
+        org.bson.conversions.Bson filter = (notificationId != null && !notificationId.isBlank())
+                ? Filters.and(workerFilter, idFilter(notificationId))
+                : workerFilter;
+        notifications.updateMany(filter, Updates.set("read", true));
     }
 
     @Override
@@ -424,7 +484,10 @@ public class MongoStoreAdapter implements SafaiStore, AutoCloseable {
         Double conf = toDouble(doc.get("aiConfidence"));
         r.setAiConfidence(conf != null ? conf : 0.0);
         r.setSeverity(doc.getString("severity") != null ? doc.getString("severity") : "low");
-        r.setCategory(doc.getString("category") != null ? doc.getString("category") : "mixed");
+        String category = doc.getString("category") != null ? doc.getString("category") : "mixed";
+        r.setCategory(category);
+        String wt = doc.getString("wasteType");
+        r.setWasteType((wt != null && !wt.isBlank()) ? wt : Report.inferWasteType(category));
         r.setPriority(doc.getString("priority") != null ? doc.getString("priority") : "normal");
         Integer pScore = doc.getInteger("priorityScore");
         r.setPriorityScore(pScore != null ? pScore : 0);
@@ -437,5 +500,29 @@ public class MongoStoreAdapter implements SafaiStore, AutoCloseable {
         r.setCreatedAt(toInstant(doc.get("createdAt")));
         r.setUpdatedAt(toInstant(doc.get("updatedAt")));
         return r;
+    }
+
+    private static WorkerNotification toNotification(Document doc) {
+        WorkerNotification n = new WorkerNotification();
+        n.setId(idToString(doc.get("_id")));
+        n.setWorkerId(doc.getString("workerId"));
+        n.setWorkerName(doc.getString("workerName"));
+        n.setReportId(doc.getString("reportId"));
+        n.setAddress(doc.getString("address"));
+        n.setLat(toDouble(doc.get("lat")));
+        n.setLng(toDouble(doc.get("lng")));
+        n.setWasteType(doc.getString("wasteType") != null ? doc.getString("wasteType") : "mixed");
+        n.setCategory(doc.getString("category") != null ? doc.getString("category") : "mixed");
+        n.setSeverity(doc.getString("severity") != null ? doc.getString("severity") : "medium");
+        n.setPriority(doc.getString("priority") != null ? doc.getString("priority") : "normal");
+        n.setImageUrl(doc.getString("imageUrl"));
+        n.setTitle(doc.getString("title"));
+        n.setTitleHi(doc.getString("titleHi"));
+        n.setMessage(doc.getString("message"));
+        n.setMessageHi(doc.getString("messageHi"));
+        Boolean readVal = doc.getBoolean("read");
+        n.setRead(readVal != null && readVal);
+        n.setCreatedAt(toInstant(doc.get("createdAt")));
+        return n;
     }
 }

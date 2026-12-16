@@ -4,6 +4,7 @@ import com.safai.model.GeoLocation;
 import com.safai.model.Report;
 import com.safai.model.User;
 import com.safai.model.Worker;
+import com.safai.model.WorkerNotification;
 import com.safai.security.ApiException;
 import com.safai.security.AuthGuard;
 import com.safai.service.AiAnalysisService;
@@ -74,18 +75,25 @@ public class ReportController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid latitude or longitude");
         }
 
+        String resolvedAddress = (address != null && !address.isBlank())
+                ? address.trim()
+                : geoService.reverseGeocode(lat, lng);
+
         String imageUrl = storageService.storeImage(imageBytes, photo.getOriginalFilename(), "safai/reports");
-        AiAnalysisService.DetectionAnalysis ai = aiService.analyzeReportImage(imageBytes, photo.getContentType());
+        AiAnalysisService.DetectionAnalysis ai = aiService.analyzeReportImage(
+                imageBytes, photo.getContentType(), photo.getOriginalFilename()
+        );
 
         Worker nearestWorker = geoService.findNearestAvailableWorker(store.findAvailableWorkers(), lat, lng);
 
         Report report = new Report();
         report.setImageUrl(imageUrl);
-        report.setLocation(new GeoLocation(lat, lng, address != null ? address : ""));
+        report.setLocation(new GeoLocation(lat, lng, resolvedAddress));
         report.setAiDetected(ai.detected());
         report.setAiConfidence(ai.confidence());
         report.setSeverity(ai.severity());
         report.setCategory(ai.category());
+        report.setWasteType(ai.wasteType());
         report.setPriority(ai.priority());
         report.setPriorityScore(ai.priorityScore());
         report.setAiReason(ai.reason());
@@ -104,16 +112,22 @@ public class ReportController {
             store.saveWorker(nearestWorker);
 
             assignedWorkerData = new LinkedHashMap<>();
+            assignedWorkerData.put("_id", nearestWorker.getId());
             assignedWorkerData.put("name", nearestWorker.getName());
             assignedWorkerData.put("phone", nearestWorker.getPhone());
             assignedWorkerData.put("ward", nearestWorker.getWard());
         }
+
+        // Send direct notification with exact address to assigned Safai Karamchari (or all if all busy)
+        WorkerNotification notification = buildWorkerNotification(savedReport, nearestWorker, resolvedAddress);
+        store.saveNotification(notification);
 
         Map<String, Object> aiResultMap = new LinkedHashMap<>();
         aiResultMap.put("detected", ai.detected());
         aiResultMap.put("confidence", ai.confidence());
         aiResultMap.put("severity", ai.severity());
         aiResultMap.put("category", ai.category());
+        aiResultMap.put("wasteType", ai.wasteType());
         aiResultMap.put("priority", ai.priority());
         aiResultMap.put("priorityScore", ai.priorityScore());
         aiResultMap.put("reason", ai.displayReason());
@@ -122,6 +136,8 @@ public class ReportController {
         res.put("success", true);
         res.put("report", savedReport);
         res.put("assignedWorker", assignedWorkerData);
+        res.put("resolvedAddress", resolvedAddress);
+        res.put("directNotificationSent", true);
         res.put("aiResult", aiResultMap);
         return ResponseEntity.status(HttpStatus.CREATED).body(res);
     }
@@ -158,6 +174,7 @@ public class ReportController {
         }
 
         List<Map<String, Object>> categories = aggregateCategories(all);
+        List<Map<String, Object>> wasteTypes = aggregateWasteTypes(all);
 
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("totalReports", totalReports);
@@ -166,6 +183,7 @@ public class ReportController {
         stats.put("urgent", urgent);
         stats.put("avgResolutionTime", avgResolutionTime);
         stats.put("categories", categories);
+        stats.put("wasteTypes", wasteTypes);
 
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("success", true);
@@ -292,6 +310,44 @@ public class ReportController {
         return ResponseEntity.ok(res);
     }
 
+    private static WorkerNotification buildWorkerNotification(Report report, Worker worker, String address) {
+        WorkerNotification n = new WorkerNotification();
+        n.setWorkerId(worker != null ? worker.getId() : "ALL");
+        n.setWorkerName(worker != null ? worker.getName() : "All Workers");
+        n.setReportId(report.getId());
+        n.setAddress(address);
+        if (report.getLocation() != null) {
+            n.setLat(report.getLocation().getLat());
+            n.setLng(report.getLocation().getLng());
+        }
+        String wt = report.getWasteType();
+        n.setWasteType(wt);
+        n.setCategory(report.getCategory());
+        n.setSeverity(report.getSeverity());
+        n.setPriority(report.getPriority());
+        n.setImageUrl(report.getImageUrl());
+
+        String wtEn = switch (wt) {
+            case "dry" -> "Dry Waste";
+            case "wet" -> "Wet Waste";
+            case "hazardous" -> "Hazardous / E-Waste";
+            default -> "Mixed Waste";
+        };
+        String wtHi = switch (wt) {
+            case "dry" -> "सूखा कचरा";
+            case "wet" -> "गीला कचरा";
+            case "hazardous" -> "खतरनाक / ई-कचरा";
+            default -> "मिश्रित कचरा";
+        };
+
+        n.setTitle("New " + wtEn + " Alert (" + report.getPriority().toUpperCase() + ")");
+        n.setTitleHi("नया " + wtHi + " अलर्ट (" + report.getPriority().toUpperCase() + ")");
+        n.setMessage("Cleanup needed at: " + address);
+        n.setMessageHi("सफाई का पता: " + address);
+        n.setRead(false);
+        return n;
+    }
+
     public static boolean isCompleted(Report r) {
         return "done".equals(r.getStatus()) || "completed".equals(r.getStatus());
     }
@@ -311,6 +367,25 @@ public class ReportController {
                     item.put("count", entry.getValue());
                     list.add(item);
                 });
+        return list;
+    }
+
+    public static List<Map<String, Object>> aggregateWasteTypes(List<Report> reports) {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        counts.put("dry", 0L);
+        counts.put("wet", 0L);
+        counts.put("mixed", 0L);
+        counts.put("hazardous", 0L);
+        for (Report r : reports) {
+            counts.merge(r.getWasteType(), 1L, Long::sum);
+        }
+        List<Map<String, Object>> list = new ArrayList<>();
+        counts.forEach((key, value) -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("_id", key);
+            item.put("count", value);
+            list.add(item);
+        });
         return list;
     }
 }

@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useLang, LangToggle } from '../context/LanguageContext';
 import { loginUser, registerUser } from '../services/api';
 
 function LoginPage() {
   const { login } = useAuth();
-  
-  // States
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
-  const [role, setRole] = useState('user'); // 'user' | 'worker'
+  const { t, lang } = useLang();
+
+  const [mode, setMode] = useState('login');
+  const [role, setRole] = useState('user');
   const [form, setForm] = useState({
     name: '',
     password: '',
@@ -19,13 +20,18 @@ function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Password rules validation
   const hasMinLength = form.password.length >= 6;
   const hasNumber = /\d/.test(form.password);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const quickFillDemo = (phone, password) => {
+    setMode('login');
+    setError('');
+    setForm((prev) => ({ ...prev, phone, password }));
   };
 
   const handleSubmit = async (e) => {
@@ -35,9 +41,8 @@ function LoginPage() {
 
     try {
       if (mode === 'login') {
-        // Login flow
         if (!form.phone || !form.password) {
-          throw new Error('Phone number and password are required');
+          throw new Error(lang === 'hi' ? 'फ़ोन नंबर और पासवर्ड आवश्यक है' : 'Phone number and password are required');
         }
         const response = await loginUser({
           phone: form.phone,
@@ -47,7 +52,9 @@ function LoginPage() {
         if (response.data.success) {
           const { user, token } = response.data;
           login(user, token);
-          if (user.role === 'worker' || user.role === 'admin') {
+          if (user.role === 'admin') {
+            window.location.href = '/admin';
+          } else if (user.role === 'worker') {
             window.location.href = '/worker';
           } else {
             window.location.href = '/';
@@ -56,37 +63,28 @@ function LoginPage() {
           throw new Error(response.data.message || 'Login failed');
         }
       } else {
-        // Register flow
         if (!form.name || !form.password || !form.phone) {
-          throw new Error('Name, Phone number, and Password are required');
+          throw new Error(lang === 'hi' ? 'नाम, फ़ोन नंबर और पासवर्ड आवश्यक है' : 'Name, Phone number, and Password are required');
         }
         if (form.password !== form.confirmPassword) {
-          throw new Error('Passwords do not match');
+          throw new Error(lang === 'hi' ? 'पासवर्ड मेल नहीं खाते' : 'Passwords do not match');
         }
         if (!hasMinLength || !hasNumber) {
-          throw new Error('Password does not meet requirements');
+          throw new Error(lang === 'hi' ? 'पासवर्ड नियमों को पूरा नहीं करता' : 'Password does not meet requirements');
         }
         if (role === 'worker' && !form.ward) {
-          throw new Error('Ward is required for Nagar Nigam Workers');
+          throw new Error(lang === 'hi' ? 'सफाई कर्मचारी के लिए शहर / वार्ड आवश्यक है' : 'City / Ward is required for Safai Karamcharis');
         }
 
-        let response;
-        if (role === 'worker') {
-          response = await registerUser({
-            name: form.name,
-            phone: form.phone,
-            ward: form.ward,
-            password: form.password,
-            role: 'worker'
-          });
-        } else {
-          response = await registerUser({
-            name: form.name,
-            phone: form.phone,
-            password: form.password,
-            role: 'user'
-          });
-        }
+        const payload = {
+          name: form.name,
+          phone: form.phone,
+          password: form.password,
+          role: role === 'worker' ? 'worker' : 'user',
+          ...(role === 'worker' ? { ward: form.ward } : {})
+        };
+
+        const response = await registerUser(payload);
 
         if (response.data.success) {
           const { user, token } = response.data;
@@ -111,32 +109,20 @@ function LoginPage() {
   const toggleMode = (newMode) => {
     setMode(newMode);
     setError('');
-    setForm({
-      name: '',
-      password: '',
-      confirmPassword: '',
-      phone: '',
-      ward: ''
-    });
+    setForm({ name: '', password: '', confirmPassword: '', phone: '', ward: '' });
   };
 
   const handleRoleChange = (newRole) => {
     setRole(newRole);
     setError('');
-    setForm({
-      name: '',
-      password: '',
-      confirmPassword: '',
-      phone: '',
-      ward: ''
-    });
+    setForm({ name: '', password: '', confirmPassword: '', phone: '', ward: '' });
   };
 
   return (
     <div style={{
       minHeight: '100vh',
       width: '100%',
-      background: 'linear-gradient(135deg, #C1440E 0%, #7A2508 100%)',
+      background: 'linear-gradient(135deg, #164E32 0%, #0F3D2E 45%, #C1440E 100%)',
       display: 'flex',
       justifyContent: 'center',
       alignItems: 'center',
@@ -144,24 +130,23 @@ function LoginPage() {
       boxSizing: 'border-box',
       fontFamily: "'Inter', system-ui, sans-serif"
     }}>
-      {/* Styles for dynamic interactions */}
       <style>{`
         .login-card {
           width: 100%;
-          max-width: 420px;
-          background: #FFFFFF;
+          max-width: 440px;
+          background: rgba(255,255,255,0.98);
           border-radius: 24px;
-          padding: 32px;
-          box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+          padding: 28px;
+          box-shadow: 0 24px 64px rgba(0,0,0,0.32);
           box-sizing: border-box;
           display: flex;
           flex-direction: column;
-          gap: 24px;
+          gap: 18px;
         }
         .form-label {
           font-size: 11px;
-          font-weight: 600;
-          color: #5C5C6E;
+          font-weight: 700;
+          color: #4B5563;
           letter-spacing: 0.04em;
           margin-bottom: 6px;
           text-transform: uppercase;
@@ -169,30 +154,32 @@ function LoginPage() {
         }
         .form-input {
           width: 100%;
-          border: 1.5px solid #E8E8ED;
+          border: 1.5px solid #E5E7EB;
           border-radius: 12px;
-          padding: 14px 16px;
+          padding: 13px 15px;
           font-size: 15px;
           box-sizing: border-box;
           transition: border-color 0.2s ease, box-shadow 0.2s ease;
           outline: none;
-          color: #1A1A1A;
+          color: #111827;
+          background: #FAFAFA;
         }
         .form-input:focus {
           border-color: #C1440E;
-          box-shadow: 0 0 0 3px rgba(193, 68, 14, 0.1);
+          background: #FFFFFF;
+          box-shadow: 0 0 0 3px rgba(193, 68, 14, 0.12);
         }
         .submit-btn {
           width: 100%;
-          height: 52px;
+          height: 50px;
           border-radius: 14px;
-          background: linear-gradient(135deg, #C1440E, #A03608);
+          background: linear-gradient(135deg, #C1440E, #9A3412);
           color: #FFFFFF;
           border: none;
-          font-size: 16px;
+          font-size: 15px;
           font-weight: 700;
           cursor: pointer;
-          box-shadow: 0 4px 16px rgba(193, 68, 14, 0.4);
+          box-shadow: 0 6px 18px rgba(193, 68, 14, 0.38);
           transition: all 0.2s ease;
           display: flex;
           justify-content: center;
@@ -200,21 +187,15 @@ function LoginPage() {
         }
         .submit-btn:hover:not(:disabled) {
           transform: translateY(-1px);
-          box-shadow: 0 6px 20px rgba(193, 68, 14, 0.55);
-        }
-        .submit-btn:active:not(:disabled) {
-          transform: translateY(1px);
+          box-shadow: 0 8px 22px rgba(193, 68, 14, 0.5);
         }
         .submit-btn:disabled {
-          background: #E8E8ED;
-          color: #9999AA;
+          background: #E5E7EB;
+          color: #9CA3AF;
           box-shadow: none;
           cursor: not-allowed;
         }
-        .password-container {
-          position: relative;
-          width: 100%;
-        }
+        .password-container { position: relative; width: 100%; }
         .password-toggle {
           position: absolute;
           right: 14px;
@@ -223,38 +204,31 @@ function LoginPage() {
           border: none;
           background: none;
           cursor: pointer;
-          color: #9999AA;
+          color: #9CA3AF;
           font-size: 18px;
           padding: 0;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-        .password-toggle:hover {
-          color: #5C5C6E;
         }
         .tab-btn {
           flex: 1;
           background: none;
           border: none;
-          padding: 12px;
+          padding: 11px;
           font-size: 15px;
-          font-weight: 500;
+          font-weight: 600;
           cursor: pointer;
-          color: #9999AA;
+          color: #9CA3AF;
           transition: all 0.2s ease;
           text-align: center;
         }
         .tab-btn.active {
-          border-bottom: 2px solid #C1440E;
+          border-bottom: 2.5px solid #C1440E;
           color: #C1440E;
-          font-weight: 600;
         }
         .pill-btn {
           flex: 1;
           border: none;
           border-radius: 20px;
-          padding: 8px 16px;
+          padding: 8px 12px;
           font-size: 13px;
           font-weight: 600;
           cursor: pointer;
@@ -264,102 +238,109 @@ function LoginPage() {
           justify-content: center;
           gap: 6px;
         }
-        .pill-btn.active {
-          background-color: #C1440E;
-          color: #FFFFFF;
+        .pill-btn.active { background-color: #C1440E; color: #FFFFFF; }
+        .pill-btn.inactive { background-color: #F3F4F6; color: #4B5563; }
+        .demo-chip {
+          border: 1px solid #E5E7EB;
+          background: #F9FAFB;
+          border-radius: 10px;
+          padding: 6px 10px;
+          font-size: 11px;
+          font-weight: 600;
+          color: #374151;
+          cursor: pointer;
+          transition: all 0.15s;
         }
-        .pill-btn.inactive {
-          background-color: #F7F7F8;
-          color: #5C5C6E;
-        }
-        .pill-btn.inactive:hover {
-          background-color: #E8E8ED;
+        .demo-chip:hover {
+          border-color: #C1440E;
+          background: #FFF7F5;
+          color: #C1440E;
         }
       `}</style>
 
       <div className="login-card">
-        {/* Logo Section */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{
+            fontSize: '11px',
+            fontWeight: 700,
+            color: '#15803D',
+            background: '#F0FDF4',
+            border: '1px solid #BBF7D0',
+            padding: '4px 10px',
+            borderRadius: '20px'
+          }}>
+            {t('indiaBadge')}
+          </span>
+          <LangToggle />
+        </div>
+
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '8px' }}>
           <div style={{
             width: '56px',
             height: '56px',
-            borderRadius: '50%',
-            backgroundColor: '#C1440E',
+            borderRadius: '16px',
+            background: 'linear-gradient(135deg, #C1440E, #16A34A)',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
             color: '#FFFFFF',
             fontWeight: 'bold',
-            fontSize: '24px'
+            fontSize: '26px',
+            boxShadow: '0 8px 20px rgba(193,68,14,0.28)'
           }}>
-            G
+            ♻️
           </div>
           <div>
-            <h1 style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#1A1A1A' }}>Garbage Detection and System</h1>
-            <span style={{ fontSize: '13px', color: '#9999AA', fontWeight: 500 }}>Smart Garbage Management</span>
+            <h1 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#111827', lineHeight: 1.25 }}>
+              {t('appName')}
+            </h1>
+            <span style={{ fontSize: '12px', color: '#6B7280', fontWeight: 600 }}>
+              {lang === 'hi'
+                ? 'सूखा एवं गीला कचरा पहचान • सीधी सफाई कर्मी सूचना'
+                : 'Dry & Wet Waste AI • Direct Worker Alert System'}
+            </span>
           </div>
         </div>
 
-        {/* Tab Controls */}
-        <div style={{ display: 'flex', borderBottom: '1px solid #E8E8ED' }}>
-          <button
-            type="button"
-            className={`tab-btn ${mode === 'login' ? 'active' : ''}`}
-            onClick={() => toggleMode('login')}
-          >
-            Login
+        <div style={{ display: 'flex', borderBottom: '1px solid #E5E7EB' }}>
+          <button type="button" className={`tab-btn ${mode === 'login' ? 'active' : ''}`} onClick={() => toggleMode('login')}>
+            {t('login')}
           </button>
-          <button
-            type="button"
-            className={`tab-btn ${mode === 'register' ? 'active' : ''}`}
-            onClick={() => toggleMode('register')}
-          >
-            Register
+          <button type="button" className={`tab-btn ${mode === 'register' ? 'active' : ''}`} onClick={() => toggleMode('register')}>
+            {t('register')}
           </button>
         </div>
 
-        {/* Role Selection (Only in registration mode) */}
         {mode === 'register' && (
-          <div style={{ display: 'flex', gap: '10px', backgroundColor: '#F7F7F8', padding: '4px', borderRadius: '24px' }}>
-            <button
-              type="button"
-              className={`pill-btn ${role === 'user' ? 'active' : 'inactive'}`}
-              onClick={() => handleRoleChange('user')}
-            >
-              👤 Citizen
+          <div style={{ display: 'flex', gap: '8px', backgroundColor: '#F3F4F6', padding: '4px', borderRadius: '24px' }}>
+            <button type="button" className={`pill-btn ${role === 'user' ? 'active' : 'inactive'}`} onClick={() => handleRoleChange('user')}>
+              👤 {t('citizen')}
             </button>
-            <button
-              type="button"
-              className={`pill-btn ${role === 'worker' ? 'active' : 'inactive'}`}
-              onClick={() => handleRoleChange('worker')}
-            >
-              🏗️ Worker
+            <button type="button" className={`pill-btn ${role === 'worker' ? 'active' : 'inactive'}`} onClick={() => handleRoleChange('worker')}>
+              🧹 {t('worker')}
             </button>
           </div>
         )}
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} autoComplete="new-password" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {/* Name Field (Register only) */}
+        <form onSubmit={handleSubmit} autoComplete="new-password" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           {mode === 'register' && (
             <div>
-              <label className="form-label">Full Name</label>
+              <label className="form-label">{t('fullName')}</label>
               <input
                 type="text"
                 name="name"
                 required
                 autoComplete="off"
                 className="form-input"
-                placeholder="Enter your name"
+                placeholder={lang === 'hi' ? 'अपना पूरा नाम लिखें' : 'Enter your name'}
                 value={form.name}
                 onChange={handleInputChange}
               />
             </div>
           )}
 
-          {/* Phone Field */}
           <div>
-            <label className="form-label">Phone Number</label>
+            <label className="form-label">{t('phone')}</label>
             <input
               type="tel"
               name="phone"
@@ -368,32 +349,30 @@ function LoginPage() {
               title="Phone number must be exactly 10 digits"
               autoComplete="off"
               className="form-input"
-              placeholder="10-digit mobile number"
+              placeholder={lang === 'hi' ? '10 अंकों का मोबाइल नंबर' : '10-digit mobile number'}
               value={form.phone}
               onChange={handleInputChange}
             />
           </div>
 
-          {/* Ward Field (Register Worker only) */}
           {mode === 'register' && role === 'worker' && (
             <div>
-              <label className="form-label">Ward Number / Zone</label>
+              <label className="form-label">{t('ward')}</label>
               <input
                 type="text"
                 name="ward"
                 required
                 autoComplete="off"
                 className="form-input"
-                placeholder="e.g. Ward 15, Zone 4"
+                placeholder={lang === 'hi' ? 'जैसे: दिल्ली वार्ड 15 / मुंबई' : 'e.g. Delhi Ward 15 / Mumbai'}
                 value={form.ward}
                 onChange={handleInputChange}
               />
             </div>
           )}
 
-          {/* Password Field */}
           <div>
-            <label className="form-label">Password</label>
+            <label className="form-label">{t('password')}</label>
             <div className="password-container">
               <input
                 type={showPassword ? 'text' : 'password'}
@@ -405,32 +384,26 @@ function LoginPage() {
                 value={form.password}
                 onChange={handleInputChange}
               />
-              <button
-                type="button"
-                className="password-toggle"
-                onClick={() => setShowPassword(!showPassword)}
-              >
+              <button type="button" className="password-toggle" onClick={() => setShowPassword(!showPassword)}>
                 {showPassword ? '🙈' : '👁️'}
               </button>
             </div>
 
-            {/* Password checklist (Register mode only) */}
             {mode === 'register' && form.password.length > 0 && (
-              <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <span style={{ fontSize: '11px', color: hasMinLength ? '#1E8C45' : '#CC2222', transition: 'color 0.2s' }}>
-                  {hasMinLength ? '✓' : '✗'} At least 6 characters
+              <div style={{ marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                <span style={{ fontSize: '11px', color: hasMinLength ? '#16A34A' : '#DC2626' }}>
+                  {hasMinLength ? '✓' : '✗'} {lang === 'hi' ? 'कम से कम 6 अक्षर' : 'At least 6 characters'}
                 </span>
-                <span style={{ fontSize: '11px', color: hasNumber ? '#1E8C45' : '#CC2222', transition: 'color 0.2s' }}>
-                  {hasNumber ? '✓' : '✗'} Contains a number
+                <span style={{ fontSize: '11px', color: hasNumber ? '#16A34A' : '#DC2626' }}>
+                  {hasNumber ? '✓' : '✗'} {lang === 'hi' ? 'कम से कम 1 संख्या' : 'Contains a number'}
                 </span>
               </div>
             )}
           </div>
 
-          {/* Confirm Password Field (Register only) */}
           {mode === 'register' && (
             <div>
-              <label className="form-label">Confirm Password</label>
+              <label className="form-label">{t('confirmPassword')}</label>
               <input
                 type="password"
                 name="confirmPassword"
@@ -444,51 +417,57 @@ function LoginPage() {
             </div>
           )}
 
-          {/* Error Message */}
           {error && (
             <div style={{
-              backgroundColor: '#FFE8E8',
-              color: '#CC2222',
-              borderRadius: '8px',
+              backgroundColor: '#FEF2F2',
+              color: '#DC2626',
+              borderRadius: '10px',
               padding: '10px 14px',
               fontSize: '13px',
-              border: '1px solid #FFD3D3',
+              border: '1px solid #FECACA',
               textAlign: 'center'
             }}>
               ⚠️ {error}
             </div>
           )}
 
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={loading}
-            className="submit-btn"
-          >
-            {loading ? '⏳ Please wait...' : mode === 'login' ? 'Login' : 'Create Account'}
+          <button type="submit" disabled={loading} className="submit-btn">
+            {loading ? `⏳ ${t('pleaseWait')}` : mode === 'login' ? t('login') : t('createAccount')}
           </button>
         </form>
 
-        {/* Switch Link */}
-        <div style={{ textAlign: 'center', fontSize: '14px', color: '#5C5C6E' }}>
+        {mode === 'login' && (
+          <div style={{ borderTop: '1px solid #F3F4F6', paddingTop: '12px' }}>
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#9CA3AF', marginBottom: '8px', textAlign: 'center' }}>
+              {lang === 'hi' ? 'त्वरित डेमो लॉगिन (Quick Demo Fill)' : 'QUICK DEMO FILL'}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+              <button type="button" className="demo-chip" onClick={() => quickFillDemo('9876543210', 'user123')}>
+                👤 {lang === 'hi' ? 'नागरिक' : 'Citizen'}
+              </button>
+              <button type="button" className="demo-chip" onClick={() => quickFillDemo('9111111111', 'worker123')}>
+                🧹 {lang === 'hi' ? 'कर्मचारी' : 'Worker'}
+              </button>
+              <button type="button" className="demo-chip" onClick={() => quickFillDemo('9000000000', 'admin123')}>
+                🛡️ Admin
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div style={{ textAlign: 'center', fontSize: '14px', color: '#4B5563' }}>
           {mode === 'login' ? (
             <>
-              Don't have an account?{' '}
-              <span
-                style={{ color: '#C1440E', cursor: 'pointer', fontWeight: 600 }}
-                onClick={() => toggleMode('register')}
-              >
-                Register
+              {t('noAccount')}{' '}
+              <span style={{ color: '#C1440E', cursor: 'pointer', fontWeight: 700 }} onClick={() => toggleMode('register')}>
+                {t('register')}
               </span>
             </>
           ) : (
             <>
-              Already have an account?{' '}
-              <span
-                style={{ color: '#C1440E', cursor: 'pointer', fontWeight: 600 }}
-                onClick={() => toggleMode('login')}
-              >
-                Login
+              {t('haveAccount')}{' '}
+              <span style={{ color: '#C1440E', cursor: 'pointer', fontWeight: 700 }} onClick={() => toggleMode('login')}>
+                {t('login')}
               </span>
             </>
           )}

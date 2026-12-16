@@ -36,6 +36,7 @@ public class AdminController {
                 .count();
         long workers = store.countActiveWorkersInUsers();
         List<Map<String, Object>> categoryCounts = ReportController.aggregateCategories(reports);
+        List<Map<String, Object>> wasteTypeCounts = ReportController.aggregateWasteTypes(reports);
 
         Map<String, Object> dashboard = new LinkedHashMap<>();
         dashboard.put("total", total);
@@ -44,6 +45,7 @@ public class AdminController {
         dashboard.put("completed", completed);
         dashboard.put("workers", workers);
         dashboard.put("categoryCounts", categoryCounts);
+        dashboard.put("wasteTypeCounts", wasteTypeCounts);
 
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("success", true);

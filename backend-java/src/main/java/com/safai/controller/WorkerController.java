@@ -3,6 +3,7 @@ package com.safai.controller;
 import com.safai.model.GeoLocation;
 import com.safai.model.User;
 import com.safai.model.Worker;
+import com.safai.model.WorkerNotification;
 import com.safai.security.ApiException;
 import com.safai.security.AuthGuard;
 import com.safai.store.SafaiDataStore;
@@ -97,6 +98,33 @@ public class WorkerController {
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("success", true);
         res.put("location", updated.getLocation());
+        return ResponseEntity.ok(res);
+    }
+
+    @GetMapping("/notifications")
+    public ResponseEntity<Map<String, Object>> getNotifications(HttpServletRequest request) {
+        User user = AuthGuard.requireWorkerOrAdmin(request);
+        List<WorkerNotification> items = store.findNotificationsForWorker(user.getId());
+        long unreadCount = items.stream().filter(n -> !n.isRead()).count();
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("success", true);
+        res.put("notifications", items);
+        res.put("unreadCount", unreadCount);
+        return ResponseEntity.ok(res);
+    }
+
+    @PatchMapping("/notifications/read")
+    public ResponseEntity<Map<String, Object>> markNotificationsRead(
+            @RequestBody(required = false) Map<String, Object> body,
+            HttpServletRequest request
+    ) {
+        User user = AuthGuard.requireWorkerOrAdmin(request);
+        String id = (body != null && body.get("id") != null) ? String.valueOf(body.get("id")) : null;
+        store.markNotificationsRead(user.getId(), id);
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("success", true);
         return ResponseEntity.ok(res);
     }
 }

@@ -6,6 +6,7 @@ import com.safai.model.GeoLocation;
 import com.safai.model.Report;
 import com.safai.model.User;
 import com.safai.model.Worker;
+import com.safai.model.WorkerNotification;
 import org.bson.types.ObjectId;
 
 import java.io.IOException;
@@ -349,6 +350,65 @@ public class LocalJsonStoreAdapter implements SafaiStore {
         }
     }
 
+    @Override
+    public WorkerNotification saveNotification(WorkerNotification notification) {
+        lock.writeLock().lock();
+        try {
+            if (notification.getId() == null || notification.getId().isBlank()) {
+                notification.setId(new ObjectId().toHexString());
+            }
+            if (notification.getCreatedAt() == null) {
+                notification.setCreatedAt(Instant.now());
+            }
+            state.notifications.removeIf(n -> n.getId() != null && n.getId().equals(notification.getId()));
+            state.notifications.add(copyNotification(notification));
+            persistToDisk();
+            return copyNotification(notification);
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    @Override
+    public List<WorkerNotification> findNotificationsForWorker(String workerId) {
+        lock.readLock().lock();
+        try {
+            List<WorkerNotification> result = new ArrayList<>();
+            for (WorkerNotification n : state.notifications) {
+                if ("ALL".equals(n.getWorkerId()) || (workerId != null && workerId.equals(n.getWorkerId()))) {
+                    result.add(copyNotification(n));
+                }
+            }
+            result.sort(Comparator.comparing(
+                    (WorkerNotification n) -> n.getCreatedAt() != null ? n.getCreatedAt() : Instant.EPOCH
+            ).reversed());
+            return result;
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    @Override
+    public void markNotificationsRead(String workerId, String notificationId) {
+        lock.writeLock().lock();
+        try {
+            boolean changed = false;
+            for (WorkerNotification n : state.notifications) {
+                boolean matchesWorker = "ALL".equals(n.getWorkerId()) || (workerId != null && workerId.equals(n.getWorkerId()));
+                boolean matchesId = (notificationId == null || notificationId.isBlank()) || notificationId.equals(n.getId());
+                if (matchesWorker && matchesId && !n.isRead()) {
+                    n.setRead(true);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                persistToDisk();
+            }
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
     private Report toPopulatedReport(StoredReport sr) {
         Report r = toReport(sr);
         if (r.getAssignedWorkerId() != null) {
@@ -476,6 +536,7 @@ public class LocalJsonStoreAdapter implements SafaiStore {
         r.setAiConfidence(sr.aiConfidence);
         r.setSeverity(sr.severity);
         r.setCategory(sr.category);
+        r.setWasteType(sr.wasteType != null && !sr.wasteType.isBlank() ? sr.wasteType : Report.inferWasteType(sr.category));
         r.setPriority(sr.priority);
         r.setPriorityScore(sr.priorityScore);
         r.setAiReason(sr.aiReason);
@@ -500,6 +561,7 @@ public class LocalJsonStoreAdapter implements SafaiStore {
         sr.aiConfidence = r.getAiConfidence();
         sr.severity = r.getSeverity();
         sr.category = r.getCategory();
+        sr.wasteType = r.getWasteType();
         sr.priority = r.getPriority();
         sr.priorityScore = r.getPriorityScore();
         sr.aiReason = r.getAiReason();
@@ -513,10 +575,34 @@ public class LocalJsonStoreAdapter implements SafaiStore {
         return sr;
     }
 
+    private static WorkerNotification copyNotification(WorkerNotification src) {
+        WorkerNotification n = new WorkerNotification();
+        n.setId(src.getId());
+        n.setWorkerId(src.getWorkerId());
+        n.setWorkerName(src.getWorkerName());
+        n.setReportId(src.getReportId());
+        n.setAddress(src.getAddress());
+        n.setLat(src.getLat());
+        n.setLng(src.getLng());
+        n.setWasteType(src.getWasteType());
+        n.setCategory(src.getCategory());
+        n.setSeverity(src.getSeverity());
+        n.setPriority(src.getPriority());
+        n.setImageUrl(src.getImageUrl());
+        n.setTitle(src.getTitle());
+        n.setTitleHi(src.getTitleHi());
+        n.setMessage(src.getMessage());
+        n.setMessageHi(src.getMessageHi());
+        n.setRead(src.isRead());
+        n.setCreatedAt(src.getCreatedAt());
+        return n;
+    }
+
     public static class DbState {
         public List<StoredUser> users = new ArrayList<>();
         public List<StoredWorker> workers = new ArrayList<>();
         public List<StoredReport> reports = new ArrayList<>();
+        public List<WorkerNotification> notifications = new ArrayList<>();
     }
 
     public static class StoredUser {
@@ -551,6 +637,7 @@ public class LocalJsonStoreAdapter implements SafaiStore {
         public double aiConfidence;
         public String severity = "low";
         public String category = "mixed";
+        public String wasteType = "mixed";
         public String priority = "normal";
         public int priorityScore;
         public String aiReason = "";

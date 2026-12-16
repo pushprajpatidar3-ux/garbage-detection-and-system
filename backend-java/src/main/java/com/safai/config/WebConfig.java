@@ -53,6 +53,7 @@ public class WebConfig implements WebMvcConfigurer {
         patterns.add("https://*.vercel.app");
         patterns.add("https://garbagedetectionsystem.store");
         patterns.add("https://www.garbagedetectionsystem.store");
+        patterns.add("https://garbagedetection.mera-khet.store");
 
         String frontendUrl = EnvLoader.get("FRONTEND_URL", "");
         if (!EnvLoader.isPlaceholderOrBlank(frontendUrl, "https://YOUR-APP-NAME.vercel.app")) {

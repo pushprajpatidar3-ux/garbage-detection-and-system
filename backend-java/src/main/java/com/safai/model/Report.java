@@ -17,6 +17,7 @@ public class Report {
     private double aiConfidence;
     private String severity = "low";
     private String category = "mixed";
+    private String wasteType = "mixed";
     private String priority = "normal";
     private int priorityScore;
     private String aiReason = "";
@@ -89,6 +90,26 @@ public class Report {
 
     public void setCategory(String category) {
         this.category = category;
+    }
+
+    public String getWasteType() {
+        return (wasteType != null && !wasteType.isBlank()) ? wasteType : inferWasteType(category);
+    }
+
+    public void setWasteType(String wasteType) {
+        this.wasteType = wasteType;
+    }
+
+    public static String inferWasteType(String category) {
+        if (category == null) {
+            return "mixed";
+        }
+        return switch (category.toLowerCase()) {
+            case "organic" -> "wet";
+            case "plastic", "paper", "metal" -> "dry";
+            case "e-waste" -> "hazardous";
+            default -> "mixed";
+        };
     }
 
     public String getPriority() {
@@ -191,6 +212,7 @@ public class Report {
         map.put("confidence", aiConfidence);
         map.put("severity", severity);
         map.put("category", category);
+        map.put("wasteType", getWasteType());
         map.put("priority", priority);
         map.put("priorityScore", priorityScore);
         map.put("reason", aiReason != null ? aiReason : "");

@@ -1,6 +1,5 @@
 import axios from 'axios';
 
-// Foolproof URL parsing: handles whether you put /api at the end or not, trailing slashes, etc.
 const rawEnvUrl = import.meta.env.VITE_API_URL || '';
 const ROOT_URL = rawEnvUrl.replace(/\/api\/?$/, '').replace(/\/$/, '');
 const BASE_URL = ROOT_URL + '/api';
@@ -22,8 +21,10 @@ export const getStats = () => API.get(`${BASE_URL}/reports/stats`);
 export const completeReport = (id, formData) => API.patch(`${BASE_URL}/reports/${id}/complete`, formData);
 export const acceptReport = (id) => API.patch(`${BASE_URL}/reports/${id}/accept`);
 export const getWorkers = () => API.get(`${BASE_URL}/workers`);
+export const getWorkerNotifications = () => API.get(`${BASE_URL}/workers/notifications`);
+export const markWorkerNotificationsRead = (id) =>
+  API.patch(`${BASE_URL}/workers/notifications/read`, id ? { id } : {});
 export const deleteReport = (id) => API.delete(`${BASE_URL}/reports/${id}`);
+export const getAdminDashboard = () => API.get(`${BASE_URL}/admin/dashboard`);
 
 export default API;
-
-export const getAdminDashboard = () => API.get(`${BASE_URL}/admin/dashboard`);

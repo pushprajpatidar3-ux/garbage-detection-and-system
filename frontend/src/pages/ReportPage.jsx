@@ -295,6 +295,7 @@ function ReportPage() {
 
   const handleGalleryFromGate = (e) => {
     const file = e.target.files[0];
+    e.target.value = '';
     if (!file) return;
     setCapturedPhoto(file);
     setCapturedPreview(URL.createObjectURL(file));
@@ -322,7 +323,7 @@ function ReportPage() {
   }, [stream, cameraActive]);
 
   const capturePhoto = () => {
-    if (!videoRef.current) return;
+    if (!videoRef.current || !videoRef.current.videoWidth || !videoRef.current.videoHeight) return;
     const canvas = document.createElement('canvas');
     canvas.width = videoRef.current.videoWidth;
     canvas.height = videoRef.current.videoHeight;
@@ -339,6 +340,7 @@ function ReportPage() {
 
   const handleFileChange = (e) => {
     const file = e.target.files[0];
+    e.target.value = '';
     if (file) {
       setCapturedPhoto(file);
       setCapturedPreview(URL.createObjectURL(file));
@@ -392,6 +394,8 @@ function ReportPage() {
           position:fixed; bottom:0; left:0; right:0; height:68px;
           background:rgba(255,255,255,0.97); backdrop-filter:blur(16px);
           border-top:1px solid #E5E7EB; display:flex; z-index:300;
+          padding-bottom:env(safe-area-inset-bottom);
+          height:calc(68px + env(safe-area-inset-bottom));
           box-shadow:0 -4px 24px rgba(0,0,0,0.08);
         }
         .bnav-tab {
@@ -429,6 +433,15 @@ function ReportPage() {
           display: flex; align-items: center; justify-content: center; cursor: pointer; background: none;
         }
         .capture-inner { width: 62px; height: 62px; border-radius: 50%; background: white; }
+        .camera-shell {
+          display: flex; flex-direction: column; width: 100%; overflow: hidden;
+          height: calc(100vh - 68px); height: calc(100dvh - 68px);
+        }
+        .preview-overlay {
+          position: fixed; inset: 0; height: 100vh; height: 100dvh;
+          background-color: #111827; z-index: 350;
+          display: flex; flex-direction: column; overflow: hidden;
+        }
       `}</style>
 
       {/* NOTIFICATION DRAWER */}
@@ -511,8 +524,8 @@ function ReportPage() {
 
       {/* CAMERA VIEW */}
       {activePage === 'camera' && view === 'camera' && (
-        <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 68px)', width: '100%', overflow: 'hidden' }}>
-          <nav style={{ height: '62px', backgroundColor: '#FFFFFF', borderBottom: '1px solid #E5E7EB', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 14px', zIndex: 100 }}>
+        <div className="camera-shell">
+          <nav style={{ height: '62px', flexShrink: 0, backgroundColor: '#FFFFFF', borderBottom: '1px solid #E5E7EB', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 14px', zIndex: 100 }}>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <span style={{ color: '#164E32', fontWeight: 800, fontSize: '14px' }}>🌿 {t('appName')}</span>
               <span style={{ fontSize: '9px', color: '#16A34A', fontWeight: 700 }}>🇮🇳 {t('subtitle')}</span>
@@ -526,7 +539,7 @@ function ReportPage() {
           </nav>
 
           {(!location || !cameraActive) ? (
-            <div style={{ flex: 1, backgroundColor: '#F3F4F6', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', padding: '24px', textAlign: 'center' }}>
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', backgroundColor: '#F3F4F6', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', padding: '20px', textAlign: 'center' }}>
               <div style={{ maxWidth: '420px', width: '100%', background: '#fff', borderRadius: '24px', padding: '28px 22px', boxShadow: '0 12px 32px rgba(0,0,0,0.08)', border: '1px solid #E5E7EB' }}>
                 <div style={{ fontSize: '46px', marginBottom: '12px' }}>📸</div>
                 <span style={{ display: 'inline-block', fontSize: '11px', fontWeight: 700, color: '#16A34A', background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: '20px', padding: '4px 10px', marginBottom: '10px' }}>
@@ -553,7 +566,7 @@ function ReportPage() {
               </div>
             </div>
           ) : (
-            <div style={{ flex: 1, position: 'relative', overflow: 'hidden', backgroundColor: 'black' }}>
+            <div style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden', backgroundColor: 'black' }}>
               <video ref={videoRef} autoPlay playsInline muted style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
               <div className="camera-overlay-bottom" style={{ paddingBottom: '26px' }}>
                 <div className="icon-btn" onClick={() => fileInputRef.current.click()}>
@@ -574,36 +587,40 @@ function ReportPage() {
 
       {/* PREVIEW VIEW */}
       {activePage === 'camera' && view === 'preview' && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: '#111827', zIndex: 99, display: 'flex', flexDirection: 'column' }}>
-          <div className="camera-overlay-top">
-            <button onClick={() => { setView('camera'); setCapturedPhoto(null); }} style={{ background: 'rgba(0,0,0,0.45)', border: 'none', color: 'white', fontSize: '20px', borderRadius: '50%', width: '38px', height: '38px', cursor: 'pointer' }}>←</button>
-            <span style={{ color: 'white', fontWeight: 700, fontSize: '15px' }}>{t('reviewPhoto')}</span>
+        <div className="preview-overlay">
+          <div style={{ flexShrink: 0, padding: '12px 14px', background: '#111827', borderBottom: '1px solid rgba(255,255,255,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', zIndex: 10 }}>
+            <button onClick={() => { setView('camera'); setCapturedPhoto(null); }} style={{ background: 'rgba(255,255,255,0.12)', border: 'none', color: 'white', fontSize: '20px', borderRadius: '50%', width: '38px', height: '38px', cursor: 'pointer', flexShrink: 0 }}>←</button>
+            <span style={{ color: 'white', fontWeight: 700, fontSize: '15px', textAlign: 'center', flex: 1 }}>{t('reviewPhoto')}</span>
             <LangToggle dark />
           </div>
 
-          <img src={capturedPreview} alt="Captured garbage" style={{ width: '100%', flex: 1, objectFit: 'contain', background: '#000' }} />
+          <div style={{ flex: '1 1 0%', minHeight: 0, background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', padding: '8px' }}>
+            <img src={capturedPreview} alt="Captured garbage" style={{ maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', objectFit: 'contain', borderRadius: '10px' }} />
+          </div>
 
-          <div style={{ background: 'rgba(17,24,39,0.95)', padding: '14px 16px 24px', borderTop: '1px solid rgba(255,255,255,0.12)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ flexShrink: 0, background: '#111827', padding: '14px 16px calc(20px + env(safe-area-inset-bottom))', borderTop: '1px solid rgba(255,255,255,0.14)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <input
               type="text"
               value={manualAddress}
               onChange={(e) => setManualAddress(e.target.value)}
               placeholder={`📍 ${t('addressPlaceholder')}`}
-              style={{ width: '100%', padding: '12px 14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.08)', color: '#fff', fontSize: '13px', outline: 'none' }}
+              style={{ width: '100%', padding: '12px 14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.25)', background: 'rgba(255,255,255,0.09)', color: '#fff', fontSize: '14px', outline: 'none' }}
             />
-            <div style={{ display: 'flex', gap: '12px' }}>
+            <div style={{ display: 'flex', gap: '10px' }}>
               <button
+                type="button"
                 onClick={() => { setView('camera'); setCapturedPhoto(null); }}
-                style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.16)', color: 'white', border: '1px solid rgba(255,255,255,0.25)', borderRadius: '12px', padding: '13px', fontSize: '14px', fontWeight: 700, cursor: 'pointer' }}
+                style={{ flex: 1, minHeight: '48px', backgroundColor: 'rgba(255,255,255,0.16)', color: 'white', border: '1px solid rgba(255,255,255,0.28)', borderRadius: '12px', padding: '12px', fontSize: '14px', fontWeight: 700, cursor: 'pointer' }}
               >
-                {t('retake')}
+                ↺ {t('retake')}
               </button>
               <button
+                type="button"
                 onClick={handleSubmit}
                 disabled={loading}
-                style={{ flex: 1.6, backgroundColor: loading ? '#6B7280' : '#C1440E', color: 'white', border: 'none', borderRadius: '12px', padding: '13px', fontSize: '14px', fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer' }}
+                style={{ flex: 1.7, minHeight: '48px', background: loading ? '#6B7280' : 'linear-gradient(135deg, #16A34A, #15803D)', color: 'white', border: 'none', borderRadius: '12px', padding: '12px', fontSize: '15px', fontWeight: 800, cursor: loading ? 'not-allowed' : 'pointer', boxShadow: loading ? 'none' : '0 4px 16px rgba(22,163,74,0.4)' }}
               >
-                {loading ? `🔄 ${t('analysing')}` : `🚀 ${t('analyseAndSend')}`}
+                {loading ? `⏳ ${t('analysing')}` : `🚀 ${t('analyseAndSend')}`}
               </button>
             </div>
           </div>
@@ -926,7 +943,8 @@ function ReportPage() {
         </div>
       )}
 
-      {/* BOTTOM NAV */}
+      {/* BOTTOM NAV (hidden during fullscreen photo preview so it never blocks submit) */}
+      {!(activePage === 'camera' && view === 'preview') && (
       <nav className="bnav">
         {[
           { id: 'camera', icon: '📷', label: t('snap') },
@@ -957,6 +975,7 @@ function ReportPage() {
           </button>
         ))}
       </nav>
+      )}
     </div>
   );
 }

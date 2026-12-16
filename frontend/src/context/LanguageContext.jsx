@@ -12,6 +12,7 @@ const TRANSLATIONS = {
     register: 'Register',
     citizen: 'Citizen',
     worker: 'Safai Karamchari',
+    admin: 'Admin',
     fullName: 'Full Name',
     phone: 'Phone Number',
     ward: 'City / Ward / Zone',
@@ -87,6 +88,8 @@ const TRANSLATIONS = {
     countryRegion: 'Coverage',
     allIndia: 'All India (भारत)',
     backToApp: 'Back to App',
+    noReportsYet: 'No garbage reports submitted yet. Snap a photo to submit the first live report!',
+    noWorkersYet: 'No Safai Karamcharis registered yet.',
   },
   hi: {
     appName: 'Garbage Detection and System',
@@ -97,6 +100,7 @@ const TRANSLATIONS = {
     register: 'रजिस्टर',
     citizen: 'नागरिक',
     worker: 'सफाई कर्मचारी',
+    admin: 'एडमिन',
     fullName: 'पूरा नाम',
     phone: 'मोबाइल नंबर',
     ward: 'शहर / वार्ड / क्षेत्र',
@@ -172,6 +176,8 @@ const TRANSLATIONS = {
     countryRegion: 'कवरेज',
     allIndia: 'संपूर्ण भारत (Pan-India)',
     backToApp: 'ऐप पर वापस जाएं',
+    noReportsYet: 'अभी तक कोई कचरा रिपोर्ट दर्ज नहीं की गई है। फोटो लेकर पहली लाइव रिपोर्ट भेजें!',
+    noWorkersYet: 'अभी तक कोई सफाई कर्मचारी पंजीकृत नहीं है।',
   },
 };
 

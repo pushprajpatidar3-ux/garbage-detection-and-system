@@ -63,7 +63,10 @@ public class AuthController {
         user.setName(name);
         user.setPhone(phone);
         user.setPassword(passwordEncoder.encode(password));
-        user.setRole(role.isEmpty() ? "user" : role);
+        String normalizedRole = ("worker".equalsIgnoreCase(role) || "admin".equalsIgnoreCase(role))
+                ? role.toLowerCase()
+                : "user";
+        user.setRole(normalizedRole);
         user.setWard(ward);
         user.setActive(true);
 

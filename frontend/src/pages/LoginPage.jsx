@@ -28,12 +28,6 @@ function LoginPage() {
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  const quickFillDemo = (phone, password) => {
-    setMode('login');
-    setError('');
-    setForm((prev) => ({ ...prev, phone, password }));
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -80,7 +74,7 @@ function LoginPage() {
           name: form.name,
           phone: form.phone,
           password: form.password,
-          role: role === 'worker' ? 'worker' : 'user',
+          role: role === 'worker' || role === 'admin' ? role : 'user',
           ...(role === 'worker' ? { ward: form.ward } : {})
         };
 
@@ -89,7 +83,9 @@ function LoginPage() {
         if (response.data.success) {
           const { user, token } = response.data;
           login(user, token);
-          if (user.role === 'worker' || user.role === 'admin') {
+          if (user.role === 'admin') {
+            window.location.href = '/admin';
+          } else if (user.role === 'worker') {
             window.location.href = '/worker';
           } else {
             window.location.href = '/';
@@ -240,22 +236,6 @@ function LoginPage() {
         }
         .pill-btn.active { background-color: #C1440E; color: #FFFFFF; }
         .pill-btn.inactive { background-color: #F3F4F6; color: #4B5563; }
-        .demo-chip {
-          border: 1px solid #E5E7EB;
-          background: #F9FAFB;
-          border-radius: 10px;
-          padding: 6px 10px;
-          font-size: 11px;
-          font-weight: 600;
-          color: #374151;
-          cursor: pointer;
-          transition: all 0.15s;
-        }
-        .demo-chip:hover {
-          border-color: #C1440E;
-          background: #FFF7F5;
-          color: #C1440E;
-        }
       `}</style>
 
       <div className="login-card">
@@ -318,6 +298,9 @@ function LoginPage() {
             </button>
             <button type="button" className={`pill-btn ${role === 'worker' ? 'active' : 'inactive'}`} onClick={() => handleRoleChange('worker')}>
               🧹 {t('worker')}
+            </button>
+            <button type="button" className={`pill-btn ${role === 'admin' ? 'active' : 'inactive'}`} onClick={() => handleRoleChange('admin')}>
+              🛡️ {t('admin')}
             </button>
           </div>
         )}
@@ -435,25 +418,6 @@ function LoginPage() {
             {loading ? `⏳ ${t('pleaseWait')}` : mode === 'login' ? t('login') : t('createAccount')}
           </button>
         </form>
-
-        {mode === 'login' && (
-          <div style={{ borderTop: '1px solid #F3F4F6', paddingTop: '12px' }}>
-            <div style={{ fontSize: '11px', fontWeight: 700, color: '#9CA3AF', marginBottom: '8px', textAlign: 'center' }}>
-              {lang === 'hi' ? 'त्वरित डेमो लॉगिन (Quick Demo Fill)' : 'QUICK DEMO FILL'}
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-              <button type="button" className="demo-chip" onClick={() => quickFillDemo('9876543210', 'user123')}>
-                👤 {lang === 'hi' ? 'नागरिक' : 'Citizen'}
-              </button>
-              <button type="button" className="demo-chip" onClick={() => quickFillDemo('9111111111', 'worker123')}>
-                🧹 {lang === 'hi' ? 'कर्मचारी' : 'Worker'}
-              </button>
-              <button type="button" className="demo-chip" onClick={() => quickFillDemo('9000000000', 'admin123')}>
-                🛡️ Admin
-              </button>
-            </div>
-          </div>
-        )}
 
         <div style={{ textAlign: 'center', fontSize: '14px', color: '#4B5563' }}>
           {mode === 'login' ? (

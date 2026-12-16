@@ -13,13 +13,11 @@ Or double-click / run `run.bat`.
 
 If Maven (`mvn`) is installed on your PATH, `build-and-run.ps1` runs `mvn spring-boot:run`. Otherwise, it compiles with `javac` using the cached dependencies in `%USERPROFILE%\.m2\repository` and starts `com.safai.SafaiApplication`.
 
-## Local Address & Demo Accounts
+## Local Address & Accounts
 
 - **App URL:** `http://localhost:5000`
 - **Health Check:** `http://localhost:5000/health`
-- **Admin Login (`/admin`):** Phone `9000000000`, Password `admin123`
-- **Citizen Login (`/`):** Phone `9876543210`, Password `user123`
-- **Worker Logins (`/worker`):** Phones `9111111111`, `9222222222`, `9333333333`, `9444444444`, Password `worker123`
+- **Registration (`/login`):** Register directly as **Citizen**, **Safai Karamchari**, or **Admin** — no pre-seeded demo data or demo accounts are included.
 
 ## Configuration & Storage
 

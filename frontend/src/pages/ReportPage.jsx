@@ -77,16 +77,7 @@ function ReportPage() {
         console.error('Failed to parse notifications', e);
       }
     }
-    return [
-      {
-        id: 'mock-1',
-        text: 'Welcome to Garbage Detection and System! Real-time updates appear here.',
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        read: false,
-        icon: '🌿',
-        timestamp: new Date().toISOString()
-      }
-    ];
+    return [];
   });
   const [showNotif, setShowNotif] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -832,6 +823,11 @@ function ReportPage() {
           <div style={{ padding: '16px', maxWidth: '640px', margin: '0 auto' }}>
             {reportsLoading ? (
               <div style={{ textAlign: 'center', padding: '40px', color: '#6B7280' }}>{t('pleaseWait')}</div>
+            ) : myReports.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '44px 20px', background: 'white', borderRadius: '18px', border: '1px solid #E5E7EB', color: '#6B7280' }}>
+                <div style={{ fontSize: '36px', marginBottom: '10px' }}>📭</div>
+                <div style={{ fontWeight: 700, fontSize: '14px', color: '#374151' }}>{t('noReportsYet')}</div>
+              </div>
             ) : myReports.map((report, idx) => {
               const isDone = report.status === 'completed' || report.status === 'done';
               const isProg = report.status === 'accepted' || report.status === 'assigned';
@@ -904,6 +900,11 @@ function ReportPage() {
             </div>
             {workersLoading ? (
               <div style={{ textAlign: 'center', padding: '24px', color: '#6B7280' }}>{t('pleaseWait')}</div>
+            ) : workers.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '32px 20px', background: 'white', borderRadius: '16px', border: '1px solid #E5E7EB', color: '#6B7280' }}>
+                <div style={{ fontSize: '32px', marginBottom: '8px' }}>👷</div>
+                <div style={{ fontWeight: 700, fontSize: '14px', color: '#374151' }}>{t('noWorkersYet')}</div>
+              </div>
             ) : workers.map((w) => (
               <div key={w._id} className="wcard" style={{ padding: '14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: 'linear-gradient(135deg,#C1440E,#16A34A)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: '20px', fontWeight: 900 }}>

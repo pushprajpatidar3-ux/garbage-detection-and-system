@@ -1,0 +1,9 @@
+**/node_modules
+**/target
+**/data
+**/uploads
+**/.env
+**/.env.*
+.git
+.vercel
+frontend/dist

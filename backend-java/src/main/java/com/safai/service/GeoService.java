@@ -7,14 +7,17 @@ import com.safai.model.Worker;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 @Service
 public class GeoService {
@@ -98,6 +101,36 @@ public class GeoService {
         } catch (Exception ignored) {
         }
         return String.format(Locale.US, "GPS %.4f°N, %.4f°E (India)", lat, lng);
+    }
+
+    public Optional<GeoLocation> forwardGeocode(String address) {
+        if (address == null || address.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            String q = URLEncoder.encode(address.trim(), StandardCharsets.UTF_8);
+            String url = "https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=in&limit=1&q=" + q;
+            HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(4))
+                    .header("User-Agent", "GarbageDetectionAndSystem/1.0")
+                    .GET()
+                    .build();
+
+            HttpResponse<String> resp = getHttpClient().send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                JsonNode arr = mapper.readTree(resp.body());
+                if (arr.isArray() && !arr.isEmpty()) {
+                    JsonNode first = arr.get(0);
+                    double lat = Double.parseDouble(first.path("lat").asText("0"));
+                    double lng = Double.parseDouble(first.path("lon").asText("0"));
+                    if (lat != 0.0 || lng != 0.0) {
+                        return Optional.of(new GeoLocation(lat, lng, address.trim()));
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return Optional.empty();
     }
 
     private static void addFirstPresent(JsonNode addr, List<String> parts, String... keys) {

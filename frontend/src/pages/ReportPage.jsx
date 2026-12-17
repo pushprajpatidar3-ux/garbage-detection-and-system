@@ -3,6 +3,22 @@ import { useAuth } from '../context/AuthContext';
 import { useLang, LangToggle, getWasteTypeInfo } from '../context/LanguageContext';
 import { submitReport, deleteReport } from '../services/api';
 import { compressImageForUpload } from '../utils/compressImage';
+import { analyzeImageInBrowser, warmUpVisionModel } from '../utils/visionPrecheck';
+
+const INDIA_CITIES = [
+  { name: 'New Delhi', lat: 28.6139, lng: 77.2090 },
+  { name: 'Mumbai', lat: 19.0760, lng: 72.8777 },
+  { name: 'Indore', lat: 22.7196, lng: 75.8577 },
+  { name: 'Bengaluru', lat: 12.9716, lng: 77.5946 },
+  { name: 'Jaipur', lat: 26.9124, lng: 75.7873 },
+  { name: 'Kolkata', lat: 22.5726, lng: 88.3639 },
+  { name: 'Hyderabad', lat: 17.3850, lng: 78.4867 },
+  { name: 'Pune', lat: 18.5204, lng: 73.8567 },
+  { name: 'Ahmedabad', lat: 23.0225, lng: 72.5714 },
+  { name: 'Lucknow', lat: 26.8467, lng: 80.9462 },
+  { name: 'Patna', lat: 25.5941, lng: 85.1376 },
+  { name: 'Chennai', lat: 13.0827, lng: 80.2707 },
+];
 
 const BASE_URL = import.meta.env.VITE_API_URL
   ? import.meta.env.VITE_API_URL.replace('/api', '')
@@ -46,6 +62,7 @@ function ReportPage() {
   const videoRef = useRef(null);
   const fileInputRef = useRef(null);
   const gateFileInputRef = useRef(null);
+  const cameraFallbackInputRef = useRef(null);
   const streamRef = useRef(null);
 
   const [stream, setStream] = useState(null);
@@ -53,6 +70,8 @@ function ReportPage() {
   const [capturedPhoto, setCapturedPhoto] = useState(null);
   const [capturedPreview, setCapturedPreview] = useState('');
   const [location, setLocation] = useState(null);
+  const [gpsStatus, setGpsStatus] = useState('idle'); // 'idle' | 'checking' | 'granted' | 'approx' | 'manual'
+  const [gpsCityHint, setGpsCityHint] = useState('');
   const [manualAddress, setManualAddress] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -248,7 +267,69 @@ function ReportPage() {
     return () => clearInterval(interval);
   }, []);
 
-  const startCamera = async () => {
+  const getPositionAsync = (options) =>
+    new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject({ code: 0 });
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(resolve, reject, options);
+    });
+
+  const resolveLocationSafely = async () => {
+    setGpsStatus('checking');
+    try {
+      const pos = await getPositionAsync({ enableHighAccuracy: true, timeout: 4500, maximumAge: 60000 });
+      setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+      setGpsStatus('granted');
+      setGpsCityHint('');
+      return;
+    } catch (err1) {
+      if (err1?.code !== 1) {
+        try {
+          const pos2 = await getPositionAsync({ enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 });
+          setLocation({ lat: pos2.coords.latitude, lng: pos2.coords.longitude });
+          setGpsStatus('granted');
+          setGpsCityHint('');
+          return;
+        } catch {}
+      }
+    }
+
+    // Approximate IP-city fallback when browser blocks GPS or times out indoors
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      const resp = await fetch('https://ipapi.co/json/', { signal: controller.signal });
+      clearTimeout(timer);
+      if (resp.ok) {
+        const ip = await resp.json();
+        if (ip && typeof ip.latitude === 'number' && typeof ip.longitude === 'number') {
+          setLocation({ lat: ip.latitude, lng: ip.longitude });
+          setGpsStatus('approx');
+          const hint = [ip.city, ip.region].filter(Boolean).join(', ');
+          if (hint) setGpsCityHint(hint);
+          return;
+        }
+      }
+    } catch {}
+
+    setLocation((prev) => prev || { lat: 28.6139, lng: 77.2090 });
+    setGpsStatus('manual');
+  };
+
+  useEffect(() => {
+    warmUpVisionModel();
+    if (navigator.permissions?.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then((res) => {
+        if (res.state === 'granted') {
+          resolveLocationSafely();
+        }
+      }).catch(() => {});
+    }
+  }, []);
+
+  const startCamera = async ({ triggerFallbackOnError = false } = {}) => {
     stopCamera();
     try {
       let mediaStream;
@@ -264,9 +345,13 @@ function ReportPage() {
       streamRef.current = mediaStream;
       if (videoRef.current) videoRef.current.srcObject = mediaStream;
       setCameraActive(true);
+      return true;
     } catch (err) {
       console.error('Camera error:', err);
-      alert(lang === 'hi' ? 'कैमरा उपलब्ध नहीं है, कृपया गैलरी से फोटो चुनें।' : 'Camera unavailable. You can upload a photo from Gallery instead.');
+      if (triggerFallbackOnError && cameraFallbackInputRef.current) {
+        cameraFallbackInputRef.current.click();
+      }
+      return false;
     }
   };
 
@@ -279,20 +364,11 @@ function ReportPage() {
     setCameraActive(false);
   };
 
-  const requestPermissions = () => {
+  const requestPermissions = async () => {
     setPermissionRequested(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        startCamera();
-      },
-      () => {
-        alert(lang === 'hi' ? 'GPS अनुमति नहीं मिली; आप गैलरी से फोटो अपलोड कर सकते हैं।' : 'GPS permission blocked. Using default India GPS or you can enter your address after uploading.');
-        setLocation({ lat: 28.6139, lng: 77.2090 });
-        setPermissionRequested(false);
-      },
-      { enableHighAccuracy: true, timeout: 6000 }
-    );
+    resolveLocationSafely();
+    await startCamera({ triggerFallbackOnError: true });
+    setPermissionRequested(false);
   };
 
   const handleGalleryFromGate = (e) => {
@@ -302,14 +378,8 @@ function ReportPage() {
     setSubmitError('');
     setCapturedPhoto(file);
     setCapturedPreview(URL.createObjectURL(file));
-    if (!location && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => setLocation({ lat: 28.6139, lng: 77.2090 }),
-        { enableHighAccuracy: true, timeout: 5000 }
-      );
-    } else if (!location) {
-      setLocation({ lat: 28.6139, lng: 77.2090 });
+    if (!location) {
+      resolveLocationSafely();
     }
     setView('preview');
   };
@@ -374,11 +444,22 @@ function ReportPage() {
         return;
       }
 
+      const visionCheck = await analyzeImageInBrowser(uploadFile || capturedPhoto);
+      if (visionCheck.rejected) {
+        setSubmitError(lang === 'hi' ? visionCheck.reasonHi : visionCheck.reasonEn);
+        return;
+      }
+
       const formData = new FormData();
       formData.append('photo', uploadFile || capturedPhoto);
       formData.append('lat', coords.lat);
       formData.append('lng', coords.lng);
       formData.append('address', manualAddress.trim());
+      formData.append('gpsManual', String(gpsStatus !== 'granted'));
+      if (visionCheck.hint) {
+        formData.append('clientHint', visionCheck.hint);
+      }
+
       const res = await submitReport(formData);
       setResult(res.data);
       setView('result');
@@ -390,11 +471,13 @@ function ReportPage() {
     } catch (err) {
       console.error('Report submit error:', err);
       const status = err.response?.status;
-      const apiMsg = err.response?.data?.message;
+      const data = err.response?.data || {};
       const friendlyMsg =
         status === 413
           ? (lang === 'hi' ? 'फोटो साइज बड़ा है — कृपया छोटी फोटो या कैमरे से दोबारा प्रयास करें।' : 'Photo file is too large for upload. Please retake or pick a smaller photo.')
-          : apiMsg || (lang === 'hi' ? 'फोटो स्कैन करने में समस्या आई। कृपया इंटरनेट चेक करें और दोबारा प्रयास करें।' : 'Failed to scan & submit photo. Please retry.');
+          : data.notGarbage
+          ? (lang === 'hi' ? (data.messageHi || data.message) : data.message)
+          : data.message || (lang === 'hi' ? 'फोटो स्कैन करने में समस्या आई। कृपया इंटरनेट चेक करें और दोबारा प्रयास करें।' : 'Failed to scan & submit photo. Please retry.');
       setSubmitError(friendlyMsg);
     } finally {
       setLoading(false);
@@ -560,30 +643,56 @@ function ReportPage() {
             </div>
           </nav>
 
-          {(!location || !cameraActive) ? (
+          {(!cameraActive) ? (
             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', backgroundColor: '#F3F4F6', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', padding: '20px', textAlign: 'center' }}>
-              <div style={{ maxWidth: '420px', width: '100%', background: '#fff', borderRadius: '24px', padding: '28px 22px', boxShadow: '0 12px 32px rgba(0,0,0,0.08)', border: '1px solid #E5E7EB' }}>
-                <div style={{ fontSize: '46px', marginBottom: '12px' }}>📸</div>
+              <div style={{ maxWidth: '420px', width: '100%', background: '#fff', borderRadius: '24px', padding: '24px 20px', boxShadow: '0 12px 32px rgba(0,0,0,0.08)', border: '1px solid #E5E7EB' }}>
+                <div style={{ fontSize: '42px', marginBottom: '10px' }}>📸</div>
                 <span style={{ display: 'inline-block', fontSize: '11px', fontWeight: 700, color: '#16A34A', background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: '20px', padding: '4px 10px', marginBottom: '10px' }}>
-                  {lang === 'hi' ? 'सूखा कचरा 📦 + गीला कचरा 🥬 AI पहचान' : 'Dry Waste 📦 + Wet Waste 🥬 AI Detection'}
+                  {lang === 'hi' ? 'सूखा कचरा 📦 + गीला कचरा 🥬 AI पहचान (केवल कचरे की फोटो)' : 'Dry 📦 + Wet 🥬 Garbage-Only AI Detection'}
                 </span>
-                <h2 style={{ margin: '0 0 8px 0', fontSize: '20px', fontWeight: 800, color: '#111827' }}>{t('cameraPermissionTitle')}</h2>
-                <p style={{ margin: '0 0 20px 0', fontSize: '13px', color: '#4B5563', lineHeight: 1.55 }}>{t('cameraPermissionDesc')}</p>
+                <h2 style={{ margin: '0 0 8px 0', fontSize: '19px', fontWeight: 800, color: '#111827' }}>{t('cameraPermissionTitle')}</h2>
+                <p style={{ margin: '0 0 14px 0', fontSize: '12.5px', color: '#4B5563', lineHeight: 1.5 }}>{t('cameraPermissionDesc')}</p>
+
+                <div style={{ background: gpsStatus === 'granted' ? '#F0FDF4' : '#FFFBEB', border: `1px solid ${gpsStatus === 'granted' ? '#BBF7D0' : '#FDE68A'}`, borderRadius: '10px', padding: '8px 10px', marginBottom: '14px', fontSize: '11.5px', fontWeight: 700, color: gpsStatus === 'granted' ? '#15803D' : '#92400E', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                  <span>
+                    {gpsStatus === 'granted'
+                      ? (lang === 'hi' ? '🟢 GPS लोकेशन तैयार है' : '🟢 Live GPS Ready')
+                      : gpsStatus === 'checking'
+                      ? (lang === 'hi' ? '⏳ GPS जाँचा जा रहा है...' : '⏳ Checking GPS...')
+                      : gpsStatus === 'approx'
+                      ? (lang === 'hi' ? `🟡 अनुमानित लोकेशन: ${gpsCityHint || 'भारत'}` : `🟡 Approx Location: ${gpsCityHint || 'India'}`)
+                      : (lang === 'hi' ? '📍 GPS बंद है — आप फोटो के बाद शहर/पता चुन सकते हैं' : '📍 GPS off — you can select city/address after photo')}
+                  </span>
+                  <button type="button" onClick={resolveLocationSafely} style={{ background: 'white', border: '1px solid #D1D5DB', borderRadius: '8px', padding: '4px 8px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}>
+                    🔄 {lang === 'hi' ? 'GPS' : 'Retry'}
+                  </button>
+                </div>
 
                 <button
+                  type="button"
                   onClick={requestPermissions}
                   disabled={permissionRequested}
-                  style={{ background: 'linear-gradient(135deg, #C1440E, #9A3412)', color: 'white', border: 'none', borderRadius: '12px', padding: '14px 20px', fontSize: '14px', fontWeight: 700, cursor: 'pointer', width: '100%', marginBottom: '10px', boxShadow: '0 4px 14px rgba(193,68,14,0.3)' }}
+                  style={{ background: 'linear-gradient(135deg, #C1440E, #9A3412)', color: 'white', border: 'none', borderRadius: '12px', padding: '13px 18px', fontSize: '14px', fontWeight: 700, cursor: 'pointer', width: '100%', marginBottom: '9px', boxShadow: '0 4px 14px rgba(193,68,14,0.3)' }}
                 >
                   📷 {permissionRequested ? t('pleaseWait') : t('enableCameraGps')}
                 </button>
 
                 <button
+                  type="button"
+                  onClick={() => cameraFallbackInputRef.current.click()}
+                  style={{ background: '#EFF6FF', color: '#1D4ED8', border: '1.5px solid #BFDBFE', borderRadius: '12px', padding: '12px 18px', fontSize: '13.5px', fontWeight: 700, cursor: 'pointer', width: '100%', marginBottom: '9px' }}
+                >
+                  📱 {lang === 'hi' ? 'सीधे फ़ोन कैमरे से फोटो लें (Instant Camera)' : 'Take Photo Directly (Phone Camera)'}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => gateFileInputRef.current.click()}
-                  style={{ background: '#F0FDF4', color: '#15803D', border: '1.5px solid #86EFAC', borderRadius: '12px', padding: '12px 20px', fontSize: '14px', fontWeight: 700, cursor: 'pointer', width: '100%' }}
+                  style={{ background: '#F0FDF4', color: '#15803D', border: '1.5px solid #86EFAC', borderRadius: '12px', padding: '12px 18px', fontSize: '13.5px', fontWeight: 700, cursor: 'pointer', width: '100%' }}
                 >
                   🖼️ {t('uploadFromGallery')}
                 </button>
+                <input ref={cameraFallbackInputRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={handleGalleryFromGate} />
                 <input ref={gateFileInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleGalleryFromGate} />
               </div>
             </div>
@@ -626,6 +735,40 @@ function ReportPage() {
                 ⚠️ {submitError}
               </div>
             )}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '11.5px', fontWeight: 700, color: gpsStatus === 'granted' ? '#4ADE80' : '#FBBF24' }}>
+                {gpsStatus === 'granted'
+                  ? (lang === 'hi' ? '🟢 GPS लोकेशन सटीक है' : '🟢 Live GPS Active')
+                  : (lang === 'hi' ? '🟡 GPS बंद/अनुमानित — शहर चुनें या पता लिखें' : '🟡 GPS Approx — Select City or Type Address')}
+              </span>
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                <select
+                  aria-label="Select City"
+                  onChange={(e) => {
+                    const c = INDIA_CITIES.find((x) => x.name === e.target.value);
+                    if (c) {
+                      setLocation({ lat: c.lat, lng: c.lng });
+                      setGpsStatus('manual');
+                      if (!manualAddress.trim()) setManualAddress(c.name + ', India');
+                    }
+                  }}
+                  defaultValue=""
+                  style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', border: '1px solid rgba(255,255,255,0.25)', borderRadius: '8px', padding: '4px 8px', fontSize: '11px', fontWeight: 600 }}
+                >
+                  <option value="" style={{ color: '#111827' }}>{lang === 'hi' ? 'शहर चुनें' : 'Select City'}</option>
+                  {INDIA_CITIES.map((c) => (
+                    <option key={c.name} value={c.name} style={{ color: '#111827' }}>{c.name}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={resolveLocationSafely}
+                  style={{ background: 'rgba(255,255,255,0.14)', color: '#fff', border: '1px solid rgba(255,255,255,0.25)', borderRadius: '8px', padding: '4px 8px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  📍 {lang === 'hi' ? 'GPS' : 'Retry'}
+                </button>
+              </div>
+            </div>
             <input
               type="text"
               value={manualAddress}

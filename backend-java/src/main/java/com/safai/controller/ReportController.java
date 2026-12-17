@@ -58,7 +58,9 @@ public class ReportController {
             @RequestParam(value = "photo", required = false) MultipartFile photo,
             @RequestParam(value = "lat", required = false) String latStr,
             @RequestParam(value = "lng", required = false) String lngStr,
-            @RequestParam(value = "address", required = false, defaultValue = "") String address
+            @RequestParam(value = "address", required = false, defaultValue = "") String address,
+            @RequestParam(value = "gpsManual", required = false, defaultValue = "false") boolean gpsManual,
+            @RequestParam(value = "clientHint", required = false, defaultValue = "") String clientHint
     ) {
         byte[] imageBytes = storageService.validateAndReadImage(photo, "Photo is required");
 
@@ -75,15 +77,44 @@ public class ReportController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid latitude or longitude");
         }
 
+        // Strict Garbage-Only check BEFORE storing file or dispatching a worker
+        AiAnalysisService.DetectionAnalysis ai = aiService.analyzeReportImage(
+                imageBytes, photo.getContentType(), photo.getOriginalFilename(), clientHint
+        );
+
+        Map<String, Object> aiResultMap = new LinkedHashMap<>();
+        aiResultMap.put("detected", ai.detected());
+        aiResultMap.put("confidence", ai.confidence());
+        aiResultMap.put("severity", ai.severity());
+        aiResultMap.put("category", ai.category());
+        aiResultMap.put("wasteType", ai.wasteType());
+        aiResultMap.put("priority", ai.priority());
+        aiResultMap.put("priorityScore", ai.priorityScore());
+        aiResultMap.put("reason", ai.displayReason());
+
+        if (!ai.detected()) {
+            Map<String, Object> rejectRes = new LinkedHashMap<>();
+            rejectRes.put("success", false);
+            rejectRes.put("notGarbage", true);
+            rejectRes.put("message", "Only garbage/waste photos can be uploaded. (" + ai.reason() + ")");
+            rejectRes.put("messageHi", "केवल कचरे (सूखा/गीला कचरा) की फोटो ही अपलोड की जा सकती है। (" + ai.reason() + ")");
+            rejectRes.put("aiResult", aiResultMap);
+            return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(rejectRes);
+        }
+
+        if (gpsManual && address != null && !address.isBlank()) {
+            GeoLocation geocoded = geoService.forwardGeocode(address).orElse(null);
+            if (geocoded != null) {
+                lat = geocoded.getLat();
+                lng = geocoded.getLng();
+            }
+        }
+
         String resolvedAddress = (address != null && !address.isBlank())
                 ? address.trim()
                 : geoService.reverseGeocode(lat, lng);
 
         String imageUrl = storageService.storeImage(imageBytes, photo.getOriginalFilename(), "safai/reports");
-        AiAnalysisService.DetectionAnalysis ai = aiService.analyzeReportImage(
-                imageBytes, photo.getContentType(), photo.getOriginalFilename()
-        );
-
         Worker nearestWorker = geoService.findNearestAvailableWorker(store.findAvailableWorkers(), lat, lng);
 
         Report report = new Report();
@@ -121,16 +152,6 @@ public class ReportController {
         // Send direct notification with exact address to assigned Safai Karamchari (or all if all busy)
         WorkerNotification notification = buildWorkerNotification(savedReport, nearestWorker, resolvedAddress);
         store.saveNotification(notification);
-
-        Map<String, Object> aiResultMap = new LinkedHashMap<>();
-        aiResultMap.put("detected", ai.detected());
-        aiResultMap.put("confidence", ai.confidence());
-        aiResultMap.put("severity", ai.severity());
-        aiResultMap.put("category", ai.category());
-        aiResultMap.put("wasteType", ai.wasteType());
-        aiResultMap.put("priority", ai.priority());
-        aiResultMap.put("priorityScore", ai.priorityScore());
-        aiResultMap.put("reason", ai.displayReason());
 
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("success", true);

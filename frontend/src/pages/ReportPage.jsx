@@ -2,6 +2,7 @@ import { useRef, useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLang, LangToggle, getWasteTypeInfo } from '../context/LanguageContext';
 import { submitReport, deleteReport } from '../services/api';
+import { compressImageForUpload } from '../utils/compressImage';
 
 const BASE_URL = import.meta.env.VITE_API_URL
   ? import.meta.env.VITE_API_URL.replace('/api', '')
@@ -54,6 +55,7 @@ function ReportPage() {
   const [location, setLocation] = useState(null);
   const [manualAddress, setManualAddress] = useState('');
   const [loading, setLoading] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [result, setResult] = useState(null);
   const [view, setView] = useState('camera'); // 'camera' | 'preview' | 'result'
   const [facingMode, setFacingMode] = useState('environment');
@@ -297,6 +299,7 @@ function ReportPage() {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    setSubmitError('');
     setCapturedPhoto(file);
     setCapturedPreview(URL.createObjectURL(file));
     if (!location && navigator.geolocation) {
@@ -331,17 +334,19 @@ function ReportPage() {
     canvas.toBlob((blob) => {
       if (!blob) return;
       const file = new File([blob], `garbage_${Date.now()}.jpg`, { type: 'image/jpeg' });
+      setSubmitError('');
       setCapturedPhoto(file);
       setCapturedPreview(URL.createObjectURL(blob));
       stopCamera();
       setView('preview');
-    }, 'image/jpeg', 0.9);
+    }, 'image/jpeg', 0.85);
   };
 
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     e.target.value = '';
     if (file) {
+      setSubmitError('');
       setCapturedPhoto(file);
       setCapturedPreview(URL.createObjectURL(file));
       stopCamera();
@@ -357,9 +362,20 @@ function ReportPage() {
     if (!capturedPhoto) return;
     const coords = location || { lat: 28.6139, lng: 77.2090 };
     setLoading(true);
+    setSubmitError('');
     try {
+      const uploadFile = await compressImageForUpload(capturedPhoto);
+      if (uploadFile && uploadFile.size > 4.2 * 1024 * 1024) {
+        setSubmitError(
+          lang === 'hi'
+            ? 'फोटो बहुत बड़ी है (4 MB से कम फोटो चुनें या कैमरे से फोटो लें)।'
+            : 'Photo is too large (over 4 MB). Please retake or select a standard JPEG/PNG photo.'
+        );
+        return;
+      }
+
       const formData = new FormData();
-      formData.append('photo', capturedPhoto);
+      formData.append('photo', uploadFile || capturedPhoto);
       formData.append('lat', coords.lat);
       formData.append('lng', coords.lng);
       formData.append('address', manualAddress.trim());
@@ -372,8 +388,14 @@ function ReportPage() {
         .then((r) => r.json())
         .then((d) => setMyReports(d.reports || []));
     } catch (err) {
-      console.error(err);
-      alert('Failed to submit. Check server.');
+      console.error('Report submit error:', err);
+      const status = err.response?.status;
+      const apiMsg = err.response?.data?.message;
+      const friendlyMsg =
+        status === 413
+          ? (lang === 'hi' ? 'फोटो साइज बड़ा है — कृपया छोटी फोटो या कैमरे से दोबारा प्रयास करें।' : 'Photo file is too large for upload. Please retake or pick a smaller photo.')
+          : apiMsg || (lang === 'hi' ? 'फोटो स्कैन करने में समस्या आई। कृपया इंटरनेट चेक करें और दोबारा प्रयास करें।' : 'Failed to scan & submit photo. Please retry.');
+      setSubmitError(friendlyMsg);
     } finally {
       setLoading(false);
     }
@@ -599,6 +621,11 @@ function ReportPage() {
           </div>
 
           <div style={{ flexShrink: 0, background: '#111827', padding: '14px 16px calc(20px + env(safe-area-inset-bottom))', borderTop: '1px solid rgba(255,255,255,0.14)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {submitError && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#DC2626', borderRadius: '10px', padding: '10px 12px', fontSize: '12px', fontWeight: 700, textAlign: 'center' }}>
+                ⚠️ {submitError}
+              </div>
+            )}
             <input
               type="text"
               value={manualAddress}
@@ -609,7 +636,7 @@ function ReportPage() {
             <div style={{ display: 'flex', gap: '10px' }}>
               <button
                 type="button"
-                onClick={() => { setView('camera'); setCapturedPhoto(null); }}
+                onClick={() => { setSubmitError(''); setView('camera'); setCapturedPhoto(null); }}
                 style={{ flex: 1, minHeight: '48px', backgroundColor: 'rgba(255,255,255,0.16)', color: 'white', border: '1px solid rgba(255,255,255,0.28)', borderRadius: '12px', padding: '12px', fontSize: '14px', fontWeight: 700, cursor: 'pointer' }}
               >
                 ↺ {t('retake')}

@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { useLang, LangToggle, getWasteTypeInfo } from '../context/LanguageContext';
 import { getWorkerNotifications, markWorkerNotificationsRead } from '../services/api';
+import { compressImageForUpload } from '../utils/compressImage';
 
 const BASE_URL = import.meta.env.VITE_API_URL
   ? import.meta.env.VITE_API_URL.replace('/api', '')
@@ -260,21 +261,24 @@ function WorkerDashboard() {
       const file = e.target.files[0];
       if (!file) return;
       setLoading(true);
-      const formData = new FormData();
-      formData.append('afterPhoto', file);
       const token = localStorage.getItem('safai_token') || localStorage.getItem('token');
       try {
+        const compressed = await compressImageForUpload(file);
+        const formData = new FormData();
+        formData.append('afterPhoto', compressed || file);
         const res = await fetch(`${BASE_URL}/api/reports/${reportId}/complete`, {
           method: 'PATCH',
           headers: { Authorization: 'Bearer ' + token },
           body: formData,
         });
-        const data = await res.json();
-        if (data.success) {
+        const rawText = await res.text();
+        let data = {};
+        try { data = JSON.parse(rawText); } catch {}
+        if (res.ok && data.success) {
           alert(lang === 'hi' ? '✅ सत्यापित! क्षेत्र साफ चिह्नित किया गया।' : '✅ Verified! Area marked as clean.');
           await syncData(false);
         } else {
-          alert('❌ ' + (data.message || 'Verification failed'));
+          alert('❌ ' + (data.message || (res.status === 413 ? 'Image too large; please pick a smaller photo.' : 'Verification failed')));
         }
       } catch (err) {
         console.error(err);

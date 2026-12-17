@@ -77,7 +77,9 @@ public class StorageService {
         boolean isImageMime = contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("image/");
         boolean isImageExt = originalName.endsWith(".jpg") || originalName.endsWith(".jpeg")
                 || originalName.endsWith(".png") || originalName.endsWith(".webp")
-                || originalName.endsWith(".gif");
+                || originalName.endsWith(".gif") || originalName.endsWith(".heic")
+                || originalName.endsWith(".heif") || originalName.endsWith(".avif")
+                || originalName.endsWith(".bmp");
 
         if (!isImageMime && !isImageExt) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Only image files are allowed");
@@ -155,6 +157,10 @@ public class StorageService {
             if (lower.endsWith(".webp")) return ".webp";
             if (lower.endsWith(".gif")) return ".gif";
             if (lower.endsWith(".jpeg")) return ".jpeg";
+            if (lower.endsWith(".heic")) return ".heic";
+            if (lower.endsWith(".heif")) return ".heif";
+            if (lower.endsWith(".avif")) return ".avif";
+            if (lower.endsWith(".bmp")) return ".bmp";
         }
         return ".jpg";
     }
